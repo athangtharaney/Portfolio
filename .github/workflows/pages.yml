@@ -28,6 +28,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # the full-size originals in public/projects are only inputs for tools/build_media.py; the site shows
+      # the web copies in media/ and only needs the logos, so leave the rest out of the upload (~80 MB)
+      - run: find dist/projects -mindepth 1 -maxdepth 1 ! -name logos -exec rm -rf {} + && du -sh dist
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

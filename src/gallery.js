@@ -24,7 +24,18 @@ export function createGallery(root, manifest, { onClose } = {}) {
     // a project's Drive subfolders (Personal: music, sports) become side-by-side sections
     const cats = [...new Set(items.map((it) => it.category).filter(Boolean))];
     items = [...cats.flatMap((c) => items.filter((it) => it.category === c)), ...items.filter((it) => !it.category)];
-    const tile = (it) => `<button class="g-item" data-i="${items.indexOf(it)}" style="aspect-ratio:${it.w}/${it.h}"><img src="${it.thumb}" loading="lazy" alt=""></button>`;
+    // tiles offer both the 640px thumb and the full image, so Retina screens and phones pick the sharp one
+    // instead of stretching the thumb; `sizes` mirrors the column widths in style.css
+    const SIZES = {
+      grid: '(max-width: 600px) 100vw, (max-width: 900px) 50vw, (max-width: 1200px) 34vw, 25vw',
+      split: '(max-width: 760px) 50vw, 25vw',
+      loose: '(max-width: 560px) 100vw, 520px',
+    };
+    const tile = (it, kind = 'grid') => {
+      const tw = Math.round(it.w * Math.min(1, 640 / Math.max(it.w, it.h)));
+      const set = tw < it.w ? ` srcset="${it.thumb} ${tw}w, ${it.src} ${it.w}w" sizes="${SIZES[kind]}"` : '';
+      return `<button class="g-item" data-i="${items.indexOf(it)}" style="aspect-ratio:${it.w}/${it.h}"><img src="${it.thumb}"${set} loading="lazy" decoding="async" alt=""></button>`;
+    };
     const loose = items.filter((it) => !it.category);
     grid.classList.toggle('g-split', cats.length > 0);
     grid.innerHTML = !items.length
@@ -32,9 +43,9 @@ export function createGallery(root, manifest, { onClose } = {}) {
       : cats.length
         ? cats.map((c) => {
             const its = items.filter((it) => it.category === c);
-            return `<section class="g-cat"><h3>${c.toUpperCase()} <span>${its.length}</span></h3><div class="g-cols">${its.map(tile).join('')}</div></section>`;
-          }).join('') + (loose.length ? `<div class="g-cols g-loose">${loose.map(tile).join('')}</div>` : '')
-        : items.map(tile).join('');
+            return `<section class="g-cat"><h3>${c.toUpperCase()} <span>${its.length}</span></h3><div class="g-cols">${its.map((it) => tile(it, 'split')).join('')}</div></section>`;
+          }).join('') + (loose.length ? `<div class="g-cols g-loose">${loose.map((it) => tile(it, 'loose')).join('')}</div>` : '')
+        : items.map((it) => tile(it)).join('');
     root.scrollTop = 0;
     root.classList.add('open');
     root.setAttribute('aria-hidden', 'false');
