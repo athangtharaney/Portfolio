@@ -96,11 +96,14 @@ body.in-hall #hud { opacity: 1; }
 .g-blurb { max-width: 520px; margin: 14px 0 0; font-weight: 400; color: #bdbdc2; }
 .g-close { color: var(--dim); letter-spacing: .14em; white-space: nowrap; }
 .g-close:hover { color: var(--fg); }
-.g-grid { columns: 4 260px; column-gap: 14px; }
-.g-grid.g-split { columns: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 72px; align-items: start; }
+.g-grid { display: flex; flex-wrap: wrap; gap: 14px; }
+/* justified rows: every tile keeps its aspect ratio and each row fills the width, so there are no holes */
+.g-grid > .g-item, .g-cols:not(.g-loose) > .g-item { margin: 0; width: auto; }
+.g-fill { flex: 1000 1 0; height: 0; } /* soaks up the last row so its tiles stay at row height */
+.g-grid.g-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 72px; align-items: start; }
 .g-cat h3 { margin: 0 0 16px; font: 400 clamp(28px, 3.4vw, 48px)/1 Anton, Impact, sans-serif; letter-spacing: .02em; }
 .g-cat h3 span { font: 700 12px/1 var(--mono); color: var(--dim); letter-spacing: .14em; vertical-align: top; margin-left: 6px; }
-.g-cols { columns: 2; column-gap: 14px; }
+.g-cols { display: flex; flex-wrap: wrap; gap: 14px; }
 .g-loose { grid-column: 1 / -1; columns: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 26px; }
 .g-loose .g-item { width: min(100%, 520px); margin: 0; }
 @media (max-width: 760px) { .g-grid.g-split { grid-template-columns: 1fr; row-gap: 32px; } }

@@ -27,18 +27,21 @@ export function createGallery(root, manifest, { onClose } = {}) {
     // a project's Drive subfolders (Personal: music, sports) become side-by-side sections
     const cats = [...new Set(items.map((it) => it.category).filter(Boolean))];
     items = [...cats.flatMap((c) => items.filter((it) => it.category === c)), ...items.filter((it) => !it.category)];
-    // tiles offer both the 640px thumb and the full image, so Retina screens and phones pick the sharp one
-    // instead of stretching the thumb; `sizes` mirrors the column widths in style.css
-    const SIZES = {
-      grid: '(max-width: 600px) 100vw, (max-width: 900px) 50vw, (max-width: 1200px) 34vw, 25vw',
-      split: '(max-width: 760px) 50vw, 25vw',
-      loose: '(max-width: 560px) 100vw, 520px',
-    };
+    // Justified rows: each tile's flex-basis is its width at the target row height and it grows in proportion
+    // to its aspect ratio, so every row fills the width exactly (no masonry holes). Tiles offer the 640px thumb
+    // and the full image, so Retina screens and phones pick the sharp one; `sizes` is the tile's rough width.
+    const narrow = matchMedia('(max-width: 760px)').matches;
+    const ROW = { grid: narrow ? 220 : 360, split: narrow ? 200 : 260 };
     const tile = (it, kind = 'grid') => {
+      const r = it.w / it.h;
       const tw = Math.round(it.w * Math.min(1, 640 / Math.max(it.w, it.h)));
-      const set = tw < it.w ? ` srcset="${it.thumb} ${tw}w, ${it.src} ${it.w}w" sizes="${SIZES[kind]}"` : '';
-      return `<button class="g-item" data-i="${items.indexOf(it)}" style="aspect-ratio:${it.w}/${it.h}"><img src="${it.thumb}"${set} loading="lazy" decoding="async" alt=""></button>`;
+      const shown = kind === 'loose' ? 520 : Math.round(ROW[kind] * r * 1.35);
+      const sizes = `(max-width: 600px) 100vw, ${shown}px`;
+      const set = tw < it.w ? ` srcset="${it.thumb} ${tw}w, ${it.src} ${it.w}w" sizes="${sizes}"` : '';
+      const flex = kind === 'loose' ? '' : `flex:${r.toFixed(3)} 1 ${Math.round(ROW[kind] * r)}px;`;
+      return `<button class="g-item" data-i="${items.indexOf(it)}" style="${flex}aspect-ratio:${it.w}/${it.h}"><img src="${it.thumb}"${set} loading="lazy" decoding="async" alt=""></button>`;
     };
+    const FILL = '<i class="g-fill"></i>';
     const loose = items.filter((it) => !it.category);
     grid.classList.toggle('g-split', cats.length > 0);
     grid.innerHTML = !items.length
@@ -46,9 +49,9 @@ export function createGallery(root, manifest, { onClose } = {}) {
       : cats.length
         ? cats.map((c) => {
             const its = items.filter((it) => it.category === c);
-            return `<section class="g-cat"><h3>${c.toUpperCase()} <span>${its.length}</span></h3><div class="g-cols">${its.map((it) => tile(it, 'split')).join('')}</div></section>`;
+            return `<section class="g-cat"><h3>${c.toUpperCase()} <span>${its.length}</span></h3><div class="g-cols">${its.map((it) => tile(it, 'split')).join('')}${FILL}</div></section>`;
           }).join('') + (loose.length ? `<div class="g-cols g-loose">${loose.map((it) => tile(it, 'loose')).join('')}</div>` : '')
-        : items.map((it) => tile(it)).join('');
+        : items.map((it) => tile(it)).join('') + FILL;
     root.scrollTop = 0;
     root.classList.add('open');
     root.setAttribute('aria-hidden', 'false');
