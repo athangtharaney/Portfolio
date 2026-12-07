@@ -12,6 +12,7 @@ export const PROJECTS = [
   { id: 'blytz', title: 'BLYTZ', logo: 'projects/logos/blytz.jpg', color: '#00f582', fill: 0.74 },
   { id: 'np', title: 'NATIONAL PERMIT', logo: 'projects/logos/np-logo-whatsapp.jpg', color: '#ffffff' },
   { id: 'vaani', title: 'VAANI', logo: 'projects/logos/vaani.png', color: '#ec522c' },
+  { id: 'allaboutfpl', title: 'ALLABOUTFPL', logo: 'projects/logos/allaboutfpl.jpg', color: '#00ff97', fill: 0.86 },
   { id: 'personal', title: 'PERSONAL', color: '#ffffff' },
   { id: 'fanverse', title: 'FANVERSE', logo: 'projects/logos/fanverse.png', color: '#3d3dff', fill: 0.86 },
 ];
@@ -180,6 +181,24 @@ function screenGlow(color) {
   return { rim, halo, base };
 }
 
+// The Blender hall has five screen slots. Each extra project gets a copy of the furthest screen + frame,
+// one bay (13 m) further down the hall on the opposite wall, so the sides keep alternating.
+function addSlots(root, wanted) {
+  const slots = () => root.children.filter((o) => o.name.startsWith('Screen_')).sort((a, b) => b.position.z - a.position.z);
+  for (let s = slots(), n = 1; s.length < wanted; s = slots(), n++) {
+    const last = s[s.length - 1], prev = s[s.length - 2];
+    const frame = root.getObjectByName(last.name.replace('Screen_', 'Frame_'));
+    const z = last.position.z - (prev.position.z - last.position.z);
+    for (const src of [last, frame]) {
+      const c = src.clone();
+      c.name = src.name.replace(/_(.*)$/, `_extra${n}`);
+      c.position.set(prev.position.x, src.position.y, z);
+      c.quaternion.copy(prev.quaternion);
+      root.add(c);
+    }
+  }
+}
+
 export async function createHall(canvas, { onHover, onStop } = {}) {
   const loader = new GLTFLoader();
   const [gltf, manifest] = await Promise.all([
@@ -197,6 +216,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 200);
 
   const root = gltf.scene;
+  addSlots(root, PROJECTS.length);
   root.updateMatrixWorld(true);
   const pointsMat = new THREE.ShaderMaterial({
     vertexShader: pointsVert, fragmentShader: pointsFrag,

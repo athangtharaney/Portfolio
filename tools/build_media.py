@@ -8,7 +8,7 @@ import json, os
 from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'public')
-PROJECTS = ['fanverse', 'blytz', 'vaani', 'np', 'personal']
+PROJECTS = ['fanverse', 'blytz', 'vaani', 'allaboutfpl', 'np', 'personal']
 IMG = ('.png', '.jpg', '.jpeg', '.webp')
 
 

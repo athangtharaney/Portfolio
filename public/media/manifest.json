@@ -94,6 +94,68 @@
    "h": 1080
   }
  ],
+ "allaboutfpl": [
+  {
+   "src": "media/allaboutfpl/NEWTEMPLATE3-3-1.webp",
+   "thumb": "media/allaboutfpl/NEWTEMPLATE3-3-1.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/NEWTEMPLATE4-2-1.webp",
+   "thumb": "media/allaboutfpl/NEWTEMPLATE4-2-1.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/TEMPLATE-1-new-FPL-3.webp",
+   "thumb": "media/allaboutfpl/TEMPLATE-1-new-FPL-3.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/TEMPLATE-2-FPL-3.webp",
+   "thumb": "media/allaboutfpl/TEMPLATE-2-FPL-3.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/TEMPLATE00-7.webp",
+   "thumb": "media/allaboutfpl/TEMPLATE00-7.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/TEMPLATE10-3.webp",
+   "thumb": "media/allaboutfpl/TEMPLATE10-3.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/TEMPLATE7-5.webp",
+   "thumb": "media/allaboutfpl/TEMPLATE7-5.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/TEMPLATE80-5.webp",
+   "thumb": "media/allaboutfpl/TEMPLATE80-5.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/newTEMPLATE-5-2-1.webp",
+   "thumb": "media/allaboutfpl/newTEMPLATE-5-2-1.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/allaboutfpl/newTEMPLATE060-1.webp",
+   "thumb": "media/allaboutfpl/newTEMPLATE060-1.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  }
+ ],
  "np": [
   {
    "src": "media/np/FLOATING.webp",

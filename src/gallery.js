@@ -1,9 +1,12 @@
 // Project overlay: masonry of the project's images, click one for a full-size view.
+import { PROJECTS } from './hall.js';
+
 const BLURB = {
   fanverse: 'Stadium experiences and live screenings — match-day posters for the Fanverse community.',
   blytz: 'An in-house media hub blending sports culture and hip-hop through content, visuals, and storytelling.',
   vaani: 'Visual storytelling and design across branding, packaging, and digital experiences at Vaani Studio.',
   np: "Building a visual identity for an independent record label celebrating India's evolving underground music scene.",
+  allaboutfpl: "A reusable template system built for AllAboutFPL, a Fantasy Premier League stats and tips page, so every gameweek's post stays bold and on-brand.",
   personal: 'Personal explorations and side projects.',
 };
 
@@ -19,7 +22,7 @@ export function createGallery(root, manifest, { onClose } = {}) {
   function open(id, name, index) {
     items = manifest[id] ?? [];
     title.textContent = name;
-    meta.textContent = `${String(index + 1).padStart(2, '0')} / 05 — ${items.length} ${items.length === 1 ? 'work' : 'works'}`;
+    meta.textContent = `${String(index + 1).padStart(2, '0')} / ${String(PROJECTS.length).padStart(2, '0')} — ${items.length} ${items.length === 1 ? 'work' : 'works'}`;
     blurb.textContent = BLURB[id] ?? '';
     // a project's Drive subfolders (Personal: music, sports) become side-by-side sections
     const cats = [...new Set(items.map((it) => it.category).filter(Boolean))];
