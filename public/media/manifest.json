@@ -164,46 +164,10 @@
  ],
  "np": [
   {
-   "src": "media/np/FLOATING.webp",
-   "thumb": "media/np/FLOATING.thumb.webp",
+   "src": "media/np/MIX1.webp",
+   "thumb": "media/np/MIX1.thumb.webp",
    "w": 1800,
    "h": 1800
-  },
-  {
-   "src": "media/np/LAY1-1.webp",
-   "thumb": "media/np/LAY1-1.thumb.webp",
-   "w": 1080,
-   "h": 1350
-  },
-  {
-   "src": "media/np/LAY2-1.webp",
-   "thumb": "media/np/LAY2-1.thumb.webp",
-   "w": 1080,
-   "h": 1350
-  },
-  {
-   "src": "media/np/LAY3-1.webp",
-   "thumb": "media/np/LAY3-1.thumb.webp",
-   "w": 1080,
-   "h": 1350
-  },
-  {
-   "src": "media/np/LAY6-1.webp",
-   "thumb": "media/np/LAY6-1.thumb.webp",
-   "w": 1080,
-   "h": 1350
-  },
-  {
-   "src": "media/np/LAY7-1.webp",
-   "thumb": "media/np/LAY7-1.thumb.webp",
-   "w": 1080,
-   "h": 1350
-  },
-  {
-   "src": "media/np/LAY8-1.webp",
-   "thumb": "media/np/LAY8-1.thumb.webp",
-   "w": 1080,
-   "h": 1350
   },
   {
    "src": "media/np/MIXDAY1.webp",
@@ -212,20 +176,14 @@
    "h": 1800
   },
   {
-   "src": "media/np/ORLA10.webp",
-   "thumb": "media/np/ORLA10.thumb.webp",
+   "src": "media/np/MIXgmountk-1.webp",
+   "thumb": "media/np/MIXgmountk-1.thumb.webp",
    "w": 1800,
    "h": 1800
   },
   {
    "src": "media/np/ORLA8.webp",
    "thumb": "media/np/ORLA8.thumb.webp",
-   "w": 1800,
-   "h": 1800
-  },
-  {
-   "src": "media/np/ORLAlast.webp",
-   "thumb": "media/np/ORLAlast.thumb.webp",
    "w": 1800,
    "h": 1800
   }
