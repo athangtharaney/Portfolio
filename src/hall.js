@@ -10,9 +10,9 @@ import { EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, No
 export const PROJECTS = [
   // color: screen border + frame lines; fill: trim the logo to its artwork and fit it to this share of the screen
   { id: 'blytz', title: 'BLYTZ', logo: 'projects/logos/blytz.jpg', color: '#00f582', fill: 0.74 },
-  { id: 'np', title: 'NATIONAL PERMIT', logo: 'projects/logos/np-logo-whatsapp.jpg', color: '#ffffff' },
   { id: 'vaani', title: 'VAANI', logo: 'projects/logos/vaani.png', color: '#ec522c' },
   { id: 'allaboutfpl', title: 'ALLABOUTFPL', logo: 'projects/logos/allaboutfpl.jpg', color: '#00ff97', fill: 0.86 },
+  { id: 'np', title: 'NATIONAL PERMIT', logo: 'projects/logos/np-logo-whatsapp.jpg', color: '#ffffff' },
   { id: 'personal', title: 'PERSONAL', color: '#ffffff' },
   { id: 'fanverse', title: 'FANVERSE', logo: 'projects/logos/fanverse.png', color: '#3d3dff', fill: 0.86 },
 ];
