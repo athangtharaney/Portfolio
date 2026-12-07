@@ -132,7 +132,7 @@ const frag = /* glsl */ `
 `;
 
 // Sample the name from a 2D canvas into particle home positions (screen px).
-function sampleText(lines, w, h, count, cy = 0.5) {
+function sampleText(lines, w, h, count, cy = 0.5, clearTop = 0, clearBottom = h) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   const g = cv.getContext('2d');
@@ -141,7 +141,13 @@ function sampleText(lines, w, h, count, cy = 0.5) {
   g.textBaseline = 'middle';
   g.font = '400 100px Anton, Impact, sans-serif';
   const longest = Math.max(...lines.map((l) => g.measureText(l).width));
-  const size = Math.min((w * 0.72) / longest * 100, (h * 0.5) / lines.length);
+  let size = Math.min((w * 0.72) / longest * 100, (h * 0.5) / lines.length);
+  // keep the name between the intro block and the project list: shrink it to the free band if needed,
+  // then push it down just far enough that the intro doesn't sit on top of it
+  const band = clearBottom - clearTop;
+  if (band > 0) size = Math.min(size, band * 0.85 / lines.length);
+  const half = (size * lines.length * 1.02) / 2;
+  if (clearTop) cy = Math.min(Math.max(cy, (clearTop + half) / h), (clearBottom - half) / h);
   g.font = `400 ${size}px Anton, Impact, sans-serif`;
   lines.forEach((s, i) => g.fillText(s, w / 2, h * cy + (i - (lines.length - 1) / 2) * size * 1.02));
   const data = g.getImageData(0, 0, w, h).data;
@@ -159,7 +165,7 @@ function sampleText(lines, w, h, count, cy = 0.5) {
       out[i * 2 + 1] = Math.random() * h;
     }
   }
-  return { homes: out, dust };
+  return { homes: out, dust, cy };
 }
 
 export async function createLanding(canvas, { onTap } = {}) {
@@ -171,6 +177,10 @@ export async function createLanding(canvas, { onTap } = {}) {
   const camera = new THREE.Camera();
   const mobile = matchMedia('(pointer: coarse)').matches;
   const COUNT = mobile ? 50000 : 110000;
+  // vertical centre of the name: portrait phones lift it above the thumb-zone list; elsewhere it sits a touch
+  // low so the intro block above it stays clear
+  const NAME_Y = () => (mobile && innerHeight > innerWidth ? 0.4 : 0.56);
+  let nameY = NAME_Y(); // actual centre after fitting around the intro (set in build)
 
   const trail = Array.from({ length: TRAIL }, () => new THREE.Vector4());
   const ripples = Array.from({ length: RIPPLES }, () => new THREE.Vector4());
@@ -193,7 +203,13 @@ export async function createLanding(canvas, { onTap } = {}) {
     renderer.setSize(w, h);
     uniforms.uRes.value.set(w, h);
     // portrait touch screens: lift the name clear of the thumb-zone project list
-    const { homes, dust } = sampleText(['ATHANG'], w, h, COUNT, mobile && h > w ? 0.4 : 0.5);
+    // on desktop the name must clear the intro text above it and the project list below it
+    const intro = document.querySelector('.intro')?.getBoundingClientRect();
+    const index = document.querySelector('.index')?.getBoundingClientRect();
+    const portrait = mobile && h > w;
+    const { homes, dust, cy } = sampleText(['ATHANG'], w, h, COUNT, NAME_Y(),
+      portrait || !intro ? 0 : intro.bottom + 24, portrait || !index ? h : index.top - 24);
+    nameY = cy;
     const seeds = new Float32Array(COUNT * 4);
     for (let i = 0; i < COUNT; i++) {
       seeds[i * 4] = Math.random(); seeds[i * 4 + 1] = Math.random(); seeds[i * 4 + 2] = Math.random();
@@ -260,7 +276,7 @@ export async function createLanding(canvas, { onTap } = {}) {
     ghostT += dt;
     const w = innerWidth, h = innerHeight;
     const x = w * (0.5 + 0.36 * Math.sin(ghostT * 0.25));
-    const y = h * ((h > w ? 0.4 : 0.5) + 0.07 * Math.sin(ghostT * 0.6));
+    const y = h * (nameY + 0.07 * Math.sin(ghostT * 0.6));
     if (!last || Math.hypot(x - last.x, y - last.y) >= 16) {
       last = { x, y };
       trail[head].set(x, y, 0.22, 0);
@@ -292,7 +308,7 @@ export async function createLanding(canvas, { onTap } = {}) {
   return {
     ripple,
     idleFor: () => (touch ? 0 : performance.now() - lastTouch),
-    nameCenter: () => ({ x: innerWidth / 2, y: innerHeight * (mobile && innerHeight > innerWidth ? 0.4 : 0.5) }),
+    nameCenter: () => ({ x: innerWidth / 2, y: innerHeight * nameY }),
     dispose() {
       running = false; cancelAnimationFrame(raf);
       removeEventListener('pointerdown', onDown); removeEventListener('pointermove', onMove);
