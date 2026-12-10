@@ -1,5 +1,4 @@
 {
- "fanverse": [],
  "blytz": [
   {
    "src": "media/blytz/Best-of-2026-Yung-DSA.webp",
@@ -447,6 +446,68 @@
    "w": 1080,
    "h": 1350,
    "category": "sports"
+  }
+ ],
+ "fanverse": [
+  {
+   "src": "media/fanverse/12-SUPPORTERS-CLUBS-1-STAGE-THE-FANVERSE-CHAMPIO.webp",
+   "thumb": "media/fanverse/12-SUPPORTERS-CLUBS-1-STAGE-THE-FANVERSE-CHAMPIO.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/fanverse/BARCAFIN.webp",
+   "thumb": "media/fanverse/BARCAFIN.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/fanverse/EL-CLASICO-NEVER-DISAPPOINTS-HERE-ARE-THE-MOMENT.webp",
+   "thumb": "media/fanverse/EL-CLASICO-NEVER-DISAPPOINTS-HERE-ARE-THE-MOMENT.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/fanverse/FANVERSELOGOFINAL.webp",
+   "thumb": "media/fanverse/FANVERSELOGOFINAL.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/fanverse/GROUP-A-AS-IT-STANDS-fanversechampionsleague.webp",
+   "thumb": "media/fanverse/GROUP-A-AS-IT-STANDS-fanversechampionsleague.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/fanverse/Get-ready-Mumbai-The-Fanverse-Crew-brings-you-th.webp",
+   "thumb": "media/fanverse/Get-ready-Mumbai-The-Fanverse-Crew-brings-you-th.thumb.webp",
+   "w": 1349,
+   "h": 1685
+  },
+  {
+   "src": "media/fanverse/Introducing-Blytz-as-our-Music-Partner-Powering.webp",
+   "thumb": "media/fanverse/Introducing-Blytz-as-our-Music-Partner-Powering.thumb.webp",
+   "w": 1350,
+   "h": 1688
+  },
+  {
+   "src": "media/fanverse/Madrid-Pen-a-Thank-you-for-being-a-part-of-the-F.webp",
+   "thumb": "media/fanverse/Madrid-Pen-a-Thank-you-for-being-a-part-of-the-F.thumb.webp",
+   "w": 1350,
+   "h": 1688
+  },
+  {
+   "src": "media/fanverse/THANKYOUTHANEBOIS.webp",
+   "thumb": "media/fanverse/THANKYOUTHANEBOIS.thumb.webp",
+   "w": 1080,
+   "h": 1350
+  },
+  {
+   "src": "media/fanverse/ewleelq.webp",
+   "thumb": "media/fanverse/ewleelq.thumb.webp",
+   "w": 1080,
+   "h": 1350
   }
  ]
 }
