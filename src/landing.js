@@ -144,10 +144,14 @@ function sampleText(lines, w, h, count, cy = 0.5, clearTop = 0, clearBottom = h)
   let size = Math.min((w * 0.72) / longest * 100, (h * 0.5) / lines.length);
   // keep the name between the intro block and the project list: shrink it to the free band if needed,
   // then push it down just far enough that the intro doesn't sit on top of it
+  // In a short window (or a landscape phone) the intro and the list leave little or no gap; fitting the name
+  // into that pushed it off the top of the screen. Then it just sits behind the text instead.
   const band = clearBottom - clearTop;
-  if (band > 0) size = Math.min(size, band * 0.85 / lines.length);
+  const fits = band >= Math.max(90, h * 0.22);
+  if (fits) size = Math.min(size, band * 0.85 / lines.length);
   const half = (size * lines.length * 1.02) / 2;
-  if (clearTop) cy = Math.min(Math.max(cy, (clearTop + half) / h), (clearBottom - half) / h);
+  if (fits && clearTop) cy = Math.min(Math.max(cy, (clearTop + half) / h), (clearBottom - half) / h);
+  cy = Math.min(Math.max(cy, half / h), 1 - half / h); // never past the screen's edges
   g.font = `400 ${size}px Anton, Impact, sans-serif`;
   lines.forEach((s, i) => g.fillText(s, w / 2, h * cy + (i - (lines.length - 1) / 2) * size * 1.02));
   const data = g.getImageData(0, 0, w, h).data;
