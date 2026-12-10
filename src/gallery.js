@@ -15,7 +15,9 @@ export function createGallery(root, manifest, { onClose } = {}) {
   const meta = root.querySelector('.g-meta');
   const blurb = root.querySelector('.g-blurb');
   const grid = root.querySelector('.g-grid');
-  const zoom = root.querySelector('.g-zoom');
+  // the zoom lives on <body>: #gallery's backdrop-filter would make a position:fixed child sit at the
+  // top of the scrolled gallery instead of over the viewport
+  const zoom = document.body.appendChild(root.querySelector('.g-zoom'));
   const zoomImg = zoom.querySelector('img');
   let items = [], zi = -1;
 
@@ -67,6 +69,7 @@ export function createGallery(root, manifest, { onClose } = {}) {
   function showZoom(i) {
     zi = i;
     zoom.classList.toggle('open', i >= 0);
+    root.style.overflowY = i >= 0 ? 'hidden' : ''; // the gallery stays put behind the enlarged design
     if (i >= 0) zoomImg.src = items[i].src;
   }
 
