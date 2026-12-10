@@ -2,7 +2,7 @@
 import { PROJECTS } from './hall.js';
 
 const BLURB = {
-  fanverse: 'Stadium experiences and live screenings — match-day posters for the Fanverse community.',
+  fanverse: "Fanverse is a football community platform bringing rival fan clubs together through tournaments, events and shared passion for the game. Designed the tournament's visual identity, including matchday creatives, scoreline updates, partner announcements and promotional graphics.",
   blytz: 'An in-house media hub blending sports culture and hip-hop through content, visuals, and storytelling.',
   vaani: 'Visual storytelling and design across branding, packaging, and digital experiences at Vaani Studio.',
   np: "Building a visual identity for an independent record label celebrating India's evolving underground music scene.",
