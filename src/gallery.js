@@ -84,23 +84,24 @@ export function createGallery(root, manifest, { onClose } = {}) {
   const toTop = root.querySelector('.g-top');
   toTop.addEventListener('click', () => root.scrollTo({ top: 0, behavior: 'smooth' }));
 
-  // The last row of each block used to stay at the base row height, so a lone design there looked
-  // small next to the stretched rows above. Let last-row tiles grow too, up to the height of the row above.
+  // The ENDGAME / FG FIVES poster sits alone-ish on the last row of Personal > sports, where tiles stay at
+  // the base row height, so it read too small. Only that row grows to a normal row height; every other last
+  // row stays as it was. align-self keeps each tile at its own aspect ratio, so nothing is ever cropped.
+  const BIG = 'efa1d4d1-3235-48b5-ad20-3f63c6f2d35e';
   function sizeLastRows() {
     if (!root.classList.contains('open')) return;
-    root.querySelectorAll('.g-fill').forEach((fill) => {
-      const tiles = [...fill.parentElement.querySelectorAll(':scope > .g-item')];
-      tiles.forEach((t) => { t.style.maxWidth = ''; t.classList.remove('g-last'); });
-      fill.style.flexGrow = '0'; // the last row now shares its space between its own tiles (capped below)
-      if (!tiles.length) return;
-      const lastTop = tiles[tiles.length - 1].offsetTop;
-      const last = tiles.filter((t) => t.offsetTop === lastTop);
-      const above = tiles[tiles.indexOf(last[0]) - 1]; // a tile of the row above, to match its height
-      last.forEach((t) => {
-        t.classList.add('g-last');
-        const basis = parseFloat(t.style.flexBasis), r = t.offsetWidth / t.offsetHeight;
-        t.style.maxWidth = `${Math.round(above ? above.offsetHeight * r : basis * 1.5)}px`;
-      });
+    const big = [...grid.querySelectorAll('.g-item')].find((t) => t.querySelector('img')?.getAttribute('src').includes(BIG));
+    if (!big) return;
+    const row = [...big.parentElement.querySelectorAll(':scope > .g-item')];
+    row.forEach((t) => { t.style.maxWidth = ''; t.style.alignSelf = ''; });
+    const fill = big.parentElement.querySelector(':scope > .g-fill');
+    if (fill) fill.style.flexGrow = '';
+    const line = row.filter((t) => t.offsetTop === big.offsetTop);
+    if (line[line.length - 1] !== row[row.length - 1]) return; // only when it is on the last row
+    if (fill) fill.style.flexGrow = '0';
+    line.forEach((t) => {
+      t.style.alignSelf = 'flex-start';
+      t.style.maxWidth = `${Math.round(parseFloat(t.style.flexBasis) * 1.45)}px`;
     });
   }
   let resizeTimer;
