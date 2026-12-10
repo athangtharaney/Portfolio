@@ -71,7 +71,12 @@ async function enter(goTo) {
 }
 
 document.querySelectorAll('[data-enter]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); enter(); }));
-document.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); enter(el.dataset.go); }));
+document.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', async (e) => {
+  e.preventDefault();
+  // the top bar inside the hall cuts straight to the screen; every other link keeps the walk
+  if (entered && el.closest('#hud')) (await hallReady).jumpTo(el.dataset.go);
+  else enter(el.dataset.go);
+}));
 addEventListener('wheel', (e) => { if (!entered && e.deltaY > 30) enter(); }, { passive: true });
 
 // swipe up from the bottom (thumb zone) to enter; the page follows the thumb, springs back if let go early.

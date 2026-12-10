@@ -336,6 +336,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
 
   // --- walking ---
   let z = START_Z, target = START_Z, lastInput = 0;
+  let jumpTimer;
   const clampZ = (v) => Math.min(START_Z, Math.max(END_Z, v));
   function walk(dz) { target = clampZ(target - dz); lastInput = performance.now(); }
   const onWheel = (e) => { if (!active) return; walk(e.deltaY * (e.deltaMode ? 0.6 : 0.012)); };
@@ -455,6 +456,22 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     hovered: () => hovered && { id: hovered.id, title: hovered.title },
     screenAt(x, y) { const s = pick(ndc(x, y)); return s && { id: s.id, title: s.title }; },
     goTo(id) { const s = screens.find((x) => x.id === id); if (s) { target = s.stopZ; lastInput = performance.now(); } },
+    // top-bar jump: a quick fade to black, cut straight to the screen, fade back in (no fly-through)
+    jumpTo(id) {
+      const s = screens.find((x) => x.id === id);
+      if (!s) return;
+      if (Math.abs(z - s.stopZ) < 0.5) return;
+      const els = [canvas, document.getElementById('labels')];
+      clearTimeout(jumpTimer);
+      els.forEach((el) => { el.style.transition = 'opacity .2s ease'; el.style.opacity = '0'; });
+      jumpTimer = setTimeout(() => {
+        z = target = s.stopZ;
+        lastInput = performance.now();
+        lookAtSmooth.set(0, EYE + 0.2, z - 12).lerp(s.center, 0.85);
+        els.forEach((el) => { el.style.transition = 'opacity .35s ease'; el.style.opacity = ''; });
+        jumpTimer = setTimeout(() => els.forEach((el) => { el.style.transition = ''; }), 400);
+      }, 220);
+    },
     stopFor(id) { return screens.find((x) => x.id === id); },
     progress: () => (START_Z - z) / (START_Z - END_Z),
     current: () => stopShown && { id: stopShown.id, title: stopShown.title },
