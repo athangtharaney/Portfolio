@@ -203,7 +203,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   const loader = new GLTFLoader();
   const [gltf, manifest] = await Promise.all([
     loader.loadAsync('models/hall.glb'),
-    fetch('media/manifest.json').then((r) => r.json()),
+    fetch('media/manifest.json', { cache: 'no-cache' }).then((r) => r.json()),
   ]);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
