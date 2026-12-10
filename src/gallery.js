@@ -54,8 +54,10 @@ export function createGallery(root, manifest, { onClose } = {}) {
             return `<section class="g-cat"><h3>${c.toUpperCase()} <span>${its.length}</span></h3><div class="g-cols">${its.map((it) => tile(it, 'split')).join('')}${FILL}</div></section>`;
           }).join('') + (loose.length ? `<div class="g-cols g-loose">${loose.map((it) => tile(it, 'loose')).join('')}</div>` : '')
         : items.map((it) => tile(it)).join('') + FILL;
+    toTop.hidden = !items.length;
     root.scrollTop = 0;
     root.classList.add('open');
+    requestAnimationFrame(sizeLastRows);
     root.setAttribute('aria-hidden', 'false');
   }
 
@@ -79,6 +81,30 @@ export function createGallery(root, manifest, { onClose } = {}) {
   });
   zoom.addEventListener('click', () => showZoom(-1));
   root.querySelector('.g-close').addEventListener('click', close);
+  const toTop = root.querySelector('.g-top');
+  toTop.addEventListener('click', () => root.scrollTo({ top: 0, behavior: 'smooth' }));
+
+  // The last row of each block used to stay at the base row height, so a lone design there looked
+  // small next to the stretched rows above. Let last-row tiles grow too, up to the height of the row above.
+  function sizeLastRows() {
+    if (!root.classList.contains('open')) return;
+    root.querySelectorAll('.g-fill').forEach((fill) => {
+      const tiles = [...fill.parentElement.querySelectorAll(':scope > .g-item')];
+      tiles.forEach((t) => { t.style.maxWidth = ''; t.classList.remove('g-last'); });
+      fill.style.flexGrow = '0'; // the last row now shares its space between its own tiles (capped below)
+      if (!tiles.length) return;
+      const lastTop = tiles[tiles.length - 1].offsetTop;
+      const last = tiles.filter((t) => t.offsetTop === lastTop);
+      const above = tiles[tiles.indexOf(last[0]) - 1]; // a tile of the row above, to match its height
+      last.forEach((t) => {
+        t.classList.add('g-last');
+        const basis = parseFloat(t.style.flexBasis), r = t.offsetWidth / t.offsetHeight;
+        t.style.maxWidth = `${Math.round(above ? above.offsetHeight * r : basis * 1.5)}px`;
+      });
+    });
+  }
+  let resizeTimer;
+  addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(sizeLastRows, 120); });
   addEventListener('keydown', (e) => {
     if (!root.classList.contains('open')) return;
     if (e.key === 'Escape') close();
