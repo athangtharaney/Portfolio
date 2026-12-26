@@ -2,11 +2,13 @@
   --bg: #111112;
   --fg: #ececec;
   --dim: #6d6d72;
+  /* small text: 12px up to a laptop, growing to about 17px on a big desktop (and never in a short window) */
+  --fs: clamp(12px, min(.86vw, 1.6vh), 20px);
   --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
-body { font: 700 12px/1.55 var(--mono); letter-spacing: .02em; overflow: hidden; }
+body { font: 700 var(--fs)/1.55 var(--mono); letter-spacing: .02em; overflow: hidden; }
 a, button { color: inherit; font: inherit; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
 
 #landing { position: fixed; inset: 0; z-index: 20; padding: 28px 32px; transition: opacity .8s ease, transform .8s ease; }
@@ -17,7 +19,7 @@ a, button { color: inherit; font: inherit; text-decoration: none; background: no
 .top nav a:not(:first-child) { color: var(--dim); }
 .top nav a:hover { color: var(--fg); }
 
-.intro { position: absolute; left: 32px; top: 96px; max-width: 300px; }
+.intro { position: absolute; left: 32px; top: 96px; max-width: calc(var(--fs) * 25); }
 .tag { margin: 0 0 14px; }
 .blurb { margin: 0; font-weight: 400; color: #cfcfd2; }
 .index { position: absolute; left: 32px; bottom: 32px; margin: 0; padding: 0; list-style: none; color: var(--dim); }
@@ -63,7 +65,7 @@ body.in-hall #hall { opacity: 1; }
 .index button:hover { color: var(--fg); }
 
 #labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-.screen-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; letter-spacing: .14em;
+.screen-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(var(--fs) * .92); letter-spacing: .14em;
   padding: 4px 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.55); opacity: 0; will-change: transform; }
 .screen-label span { color: var(--dim); margin-right: 6px; }
 .screen-label em { font-style: normal; color: var(--dim); margin-left: 10px; font-weight: 400; }
@@ -71,19 +73,22 @@ body.in-hall #hall { opacity: 1; }
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; padding: 28px 32px; opacity: 0; transition: opacity .8s ease .4s; }
 body.in-hall #hud { opacity: 1; }
 #hud button, #hud a { pointer-events: auto; }
+/* soft fade so the hall's white lines don't run through the menu */
+#hud::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 130px; z-index: -1; pointer-events: none;
+  background: linear-gradient(rgba(0,0,0,.94) 0%, rgba(0,0,0,.88) 45%, rgba(0,0,0,.5) 72%, transparent); }
 #hud .top { align-items: center; }
-#hud .projects { display: flex; flex-direction: row; gap: 28px; font-size: 13px; letter-spacing: .18em; }
-#hud .projects button { color: var(--dim); transition: color .2s; }
+#hud .projects { display: flex; flex-direction: row; gap: 28px; font-size: calc(var(--fs) * 1.08); letter-spacing: .18em; }
+#hud .projects button { color: #a2a2a8; transition: color .2s; }
 #hud .projects button:hover, #hud .projects button.on { color: var(--fg); }
-#hud .contact { color: var(--dim); }
+#hud .contact { color: #a2a2a8; }
 #hud .contact:hover { color: var(--fg); }
 .prompt { pointer-events: auto; cursor: pointer; position: absolute; left: 50%; bottom: 84px; transform: translate(-50%, 10px); opacity: 0;
-  transition: opacity .3s, transform .3s; letter-spacing: .18em; font-size: 12px; white-space: nowrap; }
+  transition: opacity .3s, transform .3s; letter-spacing: .18em; font-size: var(--fs); white-space: nowrap; }
 .prompt.on { opacity: 1; transform: translate(-50%, 0); }
 .prompt .k { border: 1px solid rgba(255,255,255,.5); padding: 2px 6px; margin-right: 6px; }
 .progress { position: absolute; left: 32px; right: 32px; bottom: 58px; height: 1px; background: rgba(255,255,255,.12); }
 .progress i { position: absolute; left: 0; top: -1px; height: 3px; width: 0; background: var(--fg); }
-.hint { position: absolute; left: 0; right: 0; bottom: 24px; margin: 0; text-align: center; color: var(--dim); letter-spacing: .2em; font-size: 11px; }
+.hint { position: absolute; left: 0; right: 0; bottom: 24px; margin: 0; text-align: center; color: var(--dim); letter-spacing: .2em; font-size: calc(var(--fs) * .92); }
 
 /* ---------- gallery overlay ---------- */
 #gallery { position: fixed; inset: 0; z-index: 40; background: rgba(8,8,9,.94); backdrop-filter: blur(6px);
@@ -93,10 +98,12 @@ body.in-hall #hud { opacity: 1; }
 .g-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 32px; }
 .g-meta { margin: 0 0 6px; color: var(--dim); letter-spacing: .14em; }
 .g-title { margin: 0; font: 400 clamp(48px, 9vw, 128px)/0.9 Anton, Impact, sans-serif; letter-spacing: .01em; }
-.g-blurb { max-width: 520px; margin: 14px 0 0; font-weight: 400; color: #bdbdc2; }
-.g-close { color: var(--fg); font-size: 14px; letter-spacing: .14em; white-space: nowrap; padding: 10px 16px;
+.g-blurb { max-width: max(520px, calc(var(--fs) * 40)); margin: 14px 0 0; font-weight: 400; color: #bdbdc2; }
+/* floats beside the title and sticks to the top corner while the designs scroll under it */
+.g-close { float: right; position: sticky; top: 0; z-index: 2; margin-left: 24px; background: rgba(8,8,9,.88);
+  color: var(--fg); font-size: calc(var(--fs) * 1.17); letter-spacing: .14em; white-space: nowrap; padding: 10px 16px;
   border: 1px solid rgba(255,255,255,.28); transition: border-color .2s, background .2s; }
-.g-close:hover { border-color: var(--fg); background: rgba(255,255,255,.06); }
+.g-close:hover { border-color: var(--fg); background: #1c1c1f; }
 .g-top { display: block; margin: 56px auto 8px; padding: 12px 20px; color: var(--dim); letter-spacing: .14em;
   border: 1px solid rgba(255,255,255,.18); transition: color .2s, border-color .2s; }
 .g-top:hover { color: var(--fg); border-color: var(--fg); }
@@ -124,6 +131,7 @@ body.in-hall #hud { opacity: 1; }
 
 @media (max-width: 760px) {
   #hud { padding: 20px 16px; }
+  #hud::before { height: 160px; }
   /* project jumps as a swipeable chip row under the header */
   #hud .projects { position: absolute; top: 56px; left: 0; right: 0; gap: 22px; padding: 0 16px; font-size: 11px;
     overflow-x: auto; scrollbar-width: none; -webkit-mask: linear-gradient(90deg, #000 85%, transparent); }
@@ -134,7 +142,9 @@ body.in-hall #hud { opacity: 1; }
 }
 /* phones: long one-word titles (ALLABOUTFPL) must leave room for the close button */
 @media (max-width: 480px) {
-  .g-head { gap: 12px; }
-  .g-close { flex: none; }
+  .g-close { margin-left: 12px; }
   .g-title { font-size: clamp(32px, 10.8vw, 48px); }
+  /* one design per row, edge to edge; the height follows the design's own shape, so nothing is cropped */
+  .g-grid > .g-item, .g-cols > .g-item { flex: 0 0 100% !important; max-width: none !important; }
+  .g-fill { display: none; }
 }
