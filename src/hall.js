@@ -97,16 +97,15 @@ function surfaceArea(geo) {
   return area;
 }
 
-// Title card for projects that have no images yet
-function titleTexture(title, sub) {
+// Title card for projects without a logo
+function titleTexture(title) {
   const cv = document.createElement('canvas');
   cv.width = 1024; cv.height = 640;
   const g = cv.getContext('2d');
   g.fillStyle = '#050505'; g.fillRect(0, 0, 1024, 640);
   g.strokeStyle = 'rgba(255,255,255,.25)'; g.strokeRect(24, 24, 976, 592);
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '400 120px Anton, Impact, sans-serif'; g.fillText(title, 512, 300);
-  g.font = '700 22px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText(sub, 512, 410);
+  g.font = '400 120px Anton, Impact, sans-serif'; g.fillText(title, 512, 320);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.flipY = false; // glTF UV convention
@@ -204,6 +203,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   const [gltf, manifest] = await Promise.all([
     loader.loadAsync('models/hall.glb'),
     fetch('media/manifest.json', { cache: 'no-cache' }).then((r) => r.json()),
+    document.fonts.load('400 120px Anton').catch(() => {}), // title cards are drawn once, so the font must be in first
   ]);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -292,7 +292,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     if (info.logo) {
       texLoader.load(info.logo, (t) => { mat.map = logoTexture(t.image, info); mat.needsUpdate = true; });
     } else {
-      mat.map = titleTexture(info.title, 'WORK INCOMING');
+      mat.map = titleTexture(info.title);
     }
     mat.color.setScalar(0.85);
     s.mesh.material = mat;

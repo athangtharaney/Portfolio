@@ -132,3 +132,9 @@ body.in-hall #hud { opacity: 1; }
   .progress { left: 16px; right: 16px; }
   #gallery { padding: 20px 16px; }
 }
+/* phones: long one-word titles (ALLABOUTFPL) must leave room for the close button */
+@media (max-width: 480px) {
+  .g-head { gap: 12px; }
+  .g-close { flex: none; }
+  .g-title { font-size: clamp(32px, 10.8vw, 48px); }
+}
