@@ -16,6 +16,15 @@ const scrambled = scrambleAll();
 let textWave;
 const landingReady = createLanding(document.getElementById('particles'), { onTap: (x, y) => textWave?.emit(x, y) });
 
+// pointing at a project in the list opens its letter in the name
+document.querySelectorAll('.index [data-go]').forEach((b) => {
+  const set = (id) => landingReady.then((l) => l.focus(id));
+  b.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') set(b.dataset.go); });
+  b.addEventListener('pointerleave', () => set(null));
+  b.addEventListener('focus', () => set(b.dataset.go));
+  b.addEventListener('blur', () => set(null));
+});
+
 // touch hint: the page text ripples with every tap, and while idle a soft pulse rings out of the name
 if (touchUI && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   Promise.all([scrambled, landingReady]).then(([, landing]) => {
