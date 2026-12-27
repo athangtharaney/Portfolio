@@ -14,6 +14,7 @@ OUT = os.path.join(ROOT, 'public', 'models', 'figures.glb')
 URL = 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/'
 MODELS = ['Michelle.glb', 'Soldier.glb', 'Xbot.glb', 'readyplayer.me.glb']
 SKIP = ('Icosphere', 'Eye', 'Teeth')  # bone widgets + inner bits the sampler would waste points on
+KEEP = (0, 1, 6)  # the ones standing naturally; the walking and combat-idle poses looked fake frozen in place
 FACES = 6000  # per figure after decimation; only the surface matters
 
 # one per old figure, in order along the hall: (model, action source, action, frame, extra yaw°)
@@ -176,6 +177,7 @@ for i, ((base, top), (rig, src, actname, frame, yaw)) in enumerate(zip(spots, CA
     out.append(ob)
     print(f'figure {i}: {rig:15s} {src}:{actname}@{frame} h={top:.2f} faces={len(ob.data.polygons)}')
 
+out = [out[i] for i in KEEP]
 for o in list(bpy.data.objects):  # leave only the visitors (the .blend is never saved)
     if o not in out: bpy.data.objects.remove(o)
 bpy.ops.export_scene.gltf(filepath=OUT, export_materials='NONE', export_normals=False, export_texcoords=False,

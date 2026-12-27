@@ -112,6 +112,7 @@ $('#hall').addEventListener('click', async (e) => {
   if (gallery.isOpen()) return;
   const h = hall.hovered() ?? hall.screenAt(e.clientX, e.clientY); // touch has no hover: hit-test the tap
   if (h) openProject(h.id);
+  else hall.ripple(e.clientX, e.clientY);
 });
 prompt.addEventListener('click', async () => { const c = (await hallReady).current(); if (c) openProject(c.id); });
 addEventListener('keydown', async (e) => {

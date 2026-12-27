@@ -38,10 +38,15 @@ const VIEW_DIST = 7.2; // how far in front of a screen the walker stops
 const washUniforms = {
   uWashPos: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // xyz = screen centre, w = strength
   uWashCol: { value: [new THREE.Color(), new THREE.Color()] },
+  // rings of light sent out by a click on the floor: xy = centre (world x, z), z = radius, w = strength
+  uRip: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+  uRipCol: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
 };
 const washGLSL = /* glsl */ `
   uniform vec4 uWashPos[2];
   uniform vec3 uWashCol[2];
+  uniform vec4 uRip[3];
+  uniform vec3 uRipCol[3];
   // rgb = tinted colour, a = brightness
   vec4 wash(vec3 p, vec3 base, float depth){
     vec3 c = base; float b = mix(1.0, 0.42, smoothstep(9.0, 30.0, depth));
@@ -50,6 +55,12 @@ const washGLSL = /* glsl */ `
       float k = exp(-dot(d, d) / 42.0) * uWashPos[i].w;
       c = mix(c, uWashCol[i], min(k * 1.15, 0.92));
       b += k * 0.45;
+    }
+    for (int i = 0; i < 3; i++) { // walls, columns and people catch the light as a ring passes them
+      float e = (distance(p.xz, uRip[i].xy) - uRip[i].z) / 0.55;
+      float k = exp(-e * e) * uRip[i].w;
+      c = mix(c, uRipCol[i], min(k, 0.9));
+      b += k * 0.9;
     }
     return vec4(c, b);
   }
@@ -70,7 +81,7 @@ function washLines(mat) {
 const pointsVert = /* glsl */ `
   ${washGLSL}
   varying vec3 vCol;
-  uniform float uTime, uScale;
+  uniform float uTime, uScale, uFigure;
   attribute float aSeed, aDrip;
   varying float vAlpha;
   varying float vFog;
@@ -89,7 +100,7 @@ const pointsVert = /* glsl */ `
     gl_PointSize = (1.2 + 1.6 * fract(aSeed * 17.0)) * uScale / -mv.z;
     vec4 ws = wash(p, vec3(1.0), -mv.z);
     vCol = ws.rgb;
-    vAlpha = a * ws.a * (aDrip > 0.5 ? 0.62 : 1.0);
+    vAlpha = a * ws.a * (aDrip > 0.5 ? uFigure : 1.0);
     vFog = -mv.z;
   }
 `;
@@ -234,6 +245,76 @@ function screenGlow(color) {
   return { rim, halo, base };
 }
 
+// Screen picture: the logo at rest; while awake it flips through the project's designs in slices. A design is
+// always shown whole, over a dark blur of itself that fills the rest of the wide screen.
+const BLANK = new THREE.DataTexture(new Uint8Array([5, 5, 5, 255]), 1, 1);
+BLANK.needsUpdate = true;
+const SCREEN_ASPECT = 1.6;
+function screenMaterial() {
+  const u = {
+    uFrom: { value: BLANK }, uTo: { value: BLANK }, uAspect: { value: new THREE.Vector2(SCREEN_ASPECT, SCREEN_ASPECT) },
+    uFlip: { value: 1 }, uDim: { value: 1 }, uSeed: { value: 0 },
+  };
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: true, map: BLANK });
+  mat.color.setScalar(0.85);
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', /* glsl */ `
+      uniform sampler2D uFrom, uTo;
+      uniform vec2 uAspect;
+      uniform float uFlip, uDim, uSeed;
+      float hash(float n){ return fract(sin(n * 91.7 + uSeed * 13.1) * 4375.85); }
+      vec3 art(sampler2D tex, float aspect, vec2 uv){
+        float k = aspect / ${SCREEN_ASPECT.toFixed(1)};
+        vec2 c = uv - 0.5;
+        vec2 q = c * vec2(max(1.0 / k, 1.0), max(k, 1.0));    // whole design
+        vec2 b = c * vec2(min(1.0 / k, 1.0), min(k, 1.0));    // its blur, filling the screen
+        vec2 e = smoothstep(0.5 + fwidth(q), vec2(0.5), abs(q));
+        vec3 blur = (textureLod(tex, b + 0.5 + vec2(0.03, 0.02), 6.0).rgb + textureLod(tex, b + 0.5 - vec2(0.03, 0.02), 6.0).rgb) * 0.09;
+        return mix(blur, texture2D(tex, q + 0.5).rgb, e.x * e.y);
+      }
+      void main() {`).replace('#include <map_fragment>', /* glsl */ `
+      {
+        float slice = floor(vMapUv.y * 16.0);
+        float busy = uFlip * (1.0 - uFlip) * 4.0;
+        vec2 uv = vMapUv + vec2((hash(slice) - 0.5) * 0.16 * busy, 0.0);
+        vec3 pic = uFlip >= 1.0 ? art(uTo, uAspect.y, uv)
+          : mix(art(uFrom, uAspect.x, uv), art(uTo, uAspect.y, uv), step(hash(slice + 31.0), uFlip));
+        diffuseColor.rgb *= pic * uDim;
+      }`);
+  };
+  return { mat, u };
+}
+
+// Rings of light on the floor, sent out by a click or tap. The ring also lights the floor grid it crosses.
+const RING_REACH = 17, RING_SPEED = 6.5;
+function floorRings(w, l) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.ShaderMaterial({
+    uniforms: { uRip: washUniforms.uRip, uRipCol: washUniforms.uRipCol, uFog: { value: 0.034 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vP; varying float vDepth;
+      void main(){ vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xz; vec4 mv = viewMatrix * p; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec4 uRip[3]; uniform vec3 uRipCol[3]; uniform float uFog;
+      varying vec2 vP; varying float vDepth;
+      void main(){
+        vec2 g = abs(fract(vP / 1.5 - 0.5) - 0.5) * 1.5 / max(fwidth(vP), vec2(0.004));
+        float grid = max(1.0 - min(g.x, g.y), 0.0);
+        vec3 c = vec3(0.0);
+        for (int i = 0; i < 3; i++) {
+          float e = distance(vP, uRip[i].xy) - uRip[i].z;
+          float ring = exp(-e * e * 90.0) + (e < 0.0 ? exp(e * 1.6) * (0.10 + 0.7 * grid) : 0.0);
+          c += uRipCol[i] * ring * uRip[i].w * 1.4;
+        }
+        gl_FragColor = vec4(c * exp(-uFog * uFog * vDepth * vDepth), 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  m.rotation.x = -Math.PI / 2;
+  m.visible = false;
+  return m;
+}
+
 // Pool of the project's colour on the floor in front of its screen. The falloff is computed in the shader:
 // as a canvas texture it could come back with stray dark pixels (some browsers add noise to canvases), which
 // showed up as black specks all over the lit floor.
@@ -256,31 +337,40 @@ function floorPool(color) {
   return m;
 }
 
-// Visitors: posed humans (figures.glb, tools/build_figures.py). Each was baked facing `faces`, the screen
-// nearest its old spot; here they are re-placed around every project's screen and turned to look at it.
-// a = across the hall toward the screen's side, d = metres in front of it. Spots are clear of the line from
-// the walker's stop to the screen's label, so nobody stands on a project name.
-const BAKED_AT = [[-1.6, -10], [1.2, -12.5], [2, -23], [-2.2, -26], [-0.8, -35], [1.6, -39], [-2, -49], [0.6, -52], [2.2, -62], [-1.2, -65], [0.4, -76]];
-const BAKED_SCREENS = [[-3, -14], [3, -27], [-3, -40], [3, -53], [-3, -66]];
-const CROWD = [ // per screen, in walking order: [figure, a, d]
-  [[0, 0.85, 1.1], [6, 0.3, 1.6], [7, 4.9, 2.0]],
-  [[5, 0.6, 1.8], [2, 4.9, 1.6]],
-  [[1, 0.8, 1.2], [8, 0.2, 1.7], [6, 4.8, 1.9]],
-  [[2, 0.5, 1.4], [4, 4.9, 2.1]],
-  [[8, 0.25, 1.6], [0, 0.85, 1.1], [1, 4.8, 1.6]],
-  [[6, 0.6, 1.3], [5, 4.9, 1.9]],
+// Visitors: people standing still in front of the work (figures.glb, tools/build_figures.py). Each was baked at
+// `at`, facing the screen at `facing`; here they are re-placed around every project's screen and turned to it.
+const PEOPLE = {
+  buns: { mesh: 'Figures_00', at: [-1.6, -10], facing: [-3, -14] },
+  tall: { mesh: 'Figures_01', at: [1.2, -12.5], facing: [-3, -14] },
+  hat: { mesh: 'Figures_06', at: [-2, -49], facing: [3, -53] },
+};
+// Per screen, in walking order: [who, a, d, height, flip, turn]
+// a = across the hall toward the screen's side, d = metres in front of it. Spots are clear of the line from the
+// walker's stop to the screen's label, so nobody stands on a project name. Height, flip and a small turn away
+// from dead-centre keep repeats of a person from looking like copies.
+const CROWD = [
+  [['buns', 0.6, 1.2, 1, 1, 0.1], ['hat', -0.15, 1.7, 1.06, 1, -0.12], ['tall', 4.9, 2.0, 1, 1, 0.1]],
+  [['tall', 0.15, 1.4, 1.03, -1, -0.1], ['buns', 4.9, 1.6, 1.02, -1, 0]],
+  [['hat', 0.1, 1.2, 1.04, -1, 0.1], ['tall', 4.8, 1.9, 1.02, 1, -0.1]],
+  [['buns', 0.15, 1.3, 0.98, -1, 0], ['hat', 4.9, 2.1, 1.05, 1, 0.12]],
+  [['hat', -0.15, 1.7, 1.05, -1, 0.05], ['tall', 0.6, 1.1, 0.98, 1, -0.1], ['buns', 4.8, 1.6, 1, 1, 0.1]],
+  [['hat', 0.15, 1.3, 1.05, 1, 0], ['tall', 4.9, 1.9, 1.02, -1, 0.1]],
 ];
 function placeVisitors(root, figures) {
-  const src = figures.children.filter((o) => o.name.startsWith('Figures')).sort((a, b) => a.name.localeCompare(b.name));
   const slots = root.children.filter((o) => o.name.startsWith('Screen_')).sort((a, b) => b.position.z - a.position.z);
-  slots.forEach((slot, i) => CROWD[i % CROWD.length].forEach(([f, a, d], n) => {
-    const [bx, bz] = BAKED_AT[f];
-    const [sx, sz] = BAKED_SCREENS.reduce((p, q) => (Math.hypot(q[0] - bx, q[1] - bz) < Math.hypot(p[0] - bx, p[1] - bz) ? q : p));
-    const side = Math.sign(slot.position.x), x = side * a, z = slot.position.z + d;
-    const m = src[f].clone();
-    m.name = `Figures_v${i}${n}`;
+  slots.forEach((slot, i) => CROWD[i % CROWD.length].forEach(([who, a, d, height, flip, turn], n) => {
+    const { mesh, at, facing } = PEOPLE[who];
+    const x = Math.sign(slot.position.x) * a, z = slot.position.z + d;
+    const baked = Math.atan2(facing[0] - at[0], facing[1] - at[1]); // the way the mesh faces as it is
+    const body = figures.getObjectByName(mesh).clone();
+    body.position.set(0, 0, 0);
+    body.rotation.set(0, -baked, 0);
+    const m = new THREE.Group();
+    body.name = `Figures_v${i}${n}`;
+    m.add(body);
+    m.scale.set(flip * height, height, height);
     m.position.set(x, 0, z);
-    m.rotation.set(0, Math.atan2(slot.position.x - x, slot.position.z - z) - Math.atan2(sx - bx, sz - bz) + (f === 10 ? Math.PI : 0), 0);
+    m.rotation.y = Math.atan2(slot.position.x - x, slot.position.z - z) + turn;
     root.add(m);
   }));
 }
@@ -326,13 +416,15 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   addSlots(root, PROJECTS.length);
   placeVisitors(root, figures.scene);
   root.updateMatrixWorld(true);
+  const FIGURE = 0.62; // how bright the visitors are drawn
   const pointsMat = new THREE.ShaderMaterial({
     vertexShader: pointsVert, fragmentShader: pointsFrag,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uFog: { value: FOG }, ...washUniforms },
+    uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uFog: { value: FOG }, uFigure: { value: FIGURE }, ...washUniforms },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
 
   const screens = [];
+  const BODY = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
   const allPos = [], allSeed = [], allDrip = [];
   const lineGroups = {};
   root.traverse((o) => {
@@ -355,7 +447,14 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     }
     if (look.density > 0) {
       const n = Math.min(400000, Math.round(surfaceArea(o.geometry) * look.density));
-      const s = look.drip ? evenOut(samplePoints(o, n, true), 0.026) : samplePoints(o, n, false);
+      const s = look.drip ? evenOut(samplePoints(o, n, true), 0.022) : samplePoints(o, n, false);
+      if (look.drip) { // a visitor's body hides what's behind it, so floor lines don't run through people
+        const body = new THREE.Mesh(o.geometry, BODY);
+        body.matrixAutoUpdate = false;
+        body.matrix.copy(o.matrixWorld);
+        body.renderOrder = -1;
+        scene.add(body);
+      }
       allPos.push(s.pos); allSeed.push(s.seed); allDrip.push(s.dripA);
     }
   });
@@ -377,7 +476,18 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     textureWidth: Math.round(innerWidth * dpr * 0.5), textureHeight: Math.round(innerHeight * dpr * 0.5), color: 0x555555,
   });
   mirror.rotation.x = -Math.PI / 2; mirror.position.set(0, 0, fz);
+  // the visitors' reflections are dimmer than the visitors, so they stay behind the text at the bottom of the screen
+  const reflect = mirror.onBeforeRender;
+  mirror.onBeforeRender = (...args) => {
+    pointsMat.uniforms.uFigure.value = FIGURE * 0.3;
+    reflect.apply(mirror, args);
+    pointsMat.uniforms.uFigure.value = FIGURE;
+    pointsMat.uniformsNeedUpdate = true;
+  };
   scene.add(mirror);
+  const rings = floorRings(fw, fl);
+  rings.position.set(0, 0.008, fz);
+  scene.add(rings);
   const tint = new THREE.Mesh(new THREE.PlaneGeometry(fw, fl), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.88 }));
   tint.rotation.x = -Math.PI / 2; tint.position.set(0, 0.002, fz);
   scene.add(tint);
@@ -397,16 +507,20 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   for (const s of screens) {
     const info = PROJECTS.find((p) => p.id === s.id);
     const imgs = manifest[s.id] ?? [];
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: true });
-    if (info.logo) {
-      texLoader.load(info.logo, (t) => { mat.map = logoTexture(t.image, info); mat.needsUpdate = true; });
-    } else {
-      mat.map = titleTexture(info.title);
-    }
-    mat.color.setScalar(0.85);
+    const { mat, u } = screenMaterial();
+    const setLogo = (tex) => { s.pics[0].tex = tex; if (s.shown === 0) u.uTo.value = tex; };
+    s.u = u;
+    s.pics = [{ tex: BLANK, aspect: SCREEN_ASPECT }]; // [0] is the logo; designs join when you get near
+    s.shown = 0; s.flippedAt = 0; s.wokeAt = -9;
+    s.designs = [...new Set([0, 1, 2].map((k) => Math.floor(k * imgs.length / 3)))].map((k) => imgs[k]).filter(Boolean);
+    if (info.logo) texLoader.load(info.logo, (t) => setLogo(logoTexture(t.image, info)));
+    else setLogo(titleTexture(info.title));
     s.mesh.material = mat;
     scene.add(s.mesh); // re-parent into our scene (keeps world transform below)
     s.mesh.matrixAutoUpdate = false;
+    s.rest = s.mesh.matrixWorld.clone();
+    s.tilt = new THREE.Vector2();
+    s.aim = new THREE.Vector3(); // where on the screen the cursor points
     s.title = info.title;
     s.count = imgs.length;
     s.center = new THREE.Box3().setFromObject(s.mesh).getCenter(new THREE.Vector3());
@@ -486,7 +600,74 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   function pick(at = mouse) {
     ray.setFromCamera(at, camera);
     const hit = ray.intersectObjects(screens.map((s) => s.mesh), false)[0];
-    return hit && hit.distance < 30 ? screens.find((s) => s.mesh === hit.object) : null;
+    if (!hit || hit.distance >= 30) return null;
+    const s = screens.find((x) => x.mesh === hit.object);
+    s.mesh.worldToLocal(s.aim.copy(hit.point));
+    return s;
+  }
+
+  // --- screens wake up when pointed at (on touch: when you stop at one) ---
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function loadDesigns(s) {
+    if (s.loading) return;
+    s.loading = true;
+    s.designs.forEach((d) => texLoader.load(d.src, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false; // glTF UV convention
+      tex.anisotropy = 4;
+      renderer.initTexture(tex); // upload now, not in the middle of a flip
+      s.pics.push({ tex, aspect: d.w / d.h });
+    }));
+  }
+  function flipTo(s, i, t) {
+    s.u.uFrom.value = s.pics[s.shown].tex; s.u.uTo.value = s.pics[i].tex;
+    s.u.uAspect.value.set(s.pics[s.shown].aspect, s.pics[i].aspect);
+    s.u.uSeed.value = Math.random();
+    s.shown = i; s.flippedAt = t;
+  }
+  const FLIP = 0.4, HOLD = 1.7; // seconds
+  const turn = new THREE.Matrix4(), turnE = new THREE.Euler();
+  function animateScreen(s, awake, t, dt) {
+    const since = t - s.flippedAt;
+    s.u.uFlip.value = calm ? 1 : Math.min(1, since / FLIP);
+    if (since > FLIP) {
+      if (awake && s.pics.length > 1) {
+        if (s.shown === 0) { s.wokeAt = t; flipTo(s, 1, t); }
+        else if (since > HOLD && s.pics.length > 2) flipTo(s, (s.shown % (s.pics.length - 1)) + 1, t);
+      } else if (!awake && s.shown !== 0) flipTo(s, 0, t);
+    }
+    // two quick dips, like a tube starting
+    const k = t - s.wokeAt;
+    s.u.uDim.value = calm || k > 0.5 ? 1 : k < 0.07 ? 0.25 : k < 0.2 ? 0.9 : k < 0.27 ? 0.45 : 1;
+    // the corner you point at leans toward you; on touch the screen sways slowly instead
+    const ax = !awake || calm ? 0 : coarse ? Math.sin(t * 0.9) * 0.5 : s.aim.x / SW;
+    const ay = !awake || calm || coarse ? 0 : s.aim.y / SH;
+    const ease = 1 - Math.exp(-dt * 5);
+    s.tilt.x += (ay * 0.09 - s.tilt.x) * ease;
+    s.tilt.y += (-ax * 0.13 - s.tilt.y) * ease;
+    s.mesh.matrix.multiplyMatrices(s.rest, turn.makeRotationFromEuler(turnE.set(s.tilt.x, s.tilt.y, 0)));
+    s.mesh.matrixWorldNeedsUpdate = true;
+  }
+
+  // --- rings of light on the floor ---
+  const ringList = washUniforms.uRip.value;
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
+  let nextRing = 0;
+  function ringAt(x, y) {
+    ray.setFromCamera(ndc(x, y), camera);
+    if (!ray.ray.intersectPlane(floorPlane, spot) || spot.distanceTo(camera.position) > 40 || Math.abs(spot.x) > fw / 2) return;
+    const s = screens.reduce((p, q) => (q.center.distanceToSquared(spot) < p.center.distanceToSquared(spot) ? q : p));
+    ringList[nextRing].set(spot.x, spot.z, 0.01, 1);
+    washUniforms.uRipCol.value[nextRing].copy(s.glow.base);
+    nextRing = (nextRing + 1) % ringList.length;
+  }
+  function animateRings(dt) {
+    for (const r of ringList) {
+      if (r.w <= 0) continue;
+      r.z += dt * RING_SPEED;
+      r.w = Math.max(0, 1 - r.z / RING_REACH) ** 1.4;
+    }
+    rings.visible = ringList.some((r) => r.w > 0);
   }
 
   function nearest() {
@@ -543,6 +724,10 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
       s.glow.halo.material.opacity = s.glow.level * 0.12;
       if (s.frame) s.frame.material.opacity = THREE.MathUtils.lerp(s.frame.material.opacity, on ? 1 : 0.55, 1 - Math.exp(-dt * 6));
     }
+    if (w > 0.15) loadDesigns(near);
+    if (hovered) loadDesigns(hovered);
+    for (const s of screens) animateScreen(s, s === hovered || (coarse && s === near && w > 0.9), t, dt);
+    animateRings(dt);
     // the hall takes on the colour of the project you're at
     for (const s of screens) {
       s.wash = THREE.MathUtils.lerp(s.wash, s === near ? w : 0, 1 - Math.exp(-dt * 2.5));
@@ -579,6 +764,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     resume() { if (!active) { active = true; clock.getDelta(); frame(); } },
     hovered: () => hovered && { id: hovered.id, title: hovered.title },
     screenAt(x, y) { const s = pick(ndc(x, y)); return s && { id: s.id, title: s.title }; },
+    ripple: ringAt,
     goTo(id) { const s = screens.find((x) => x.id === id); if (s) { target = s.stopZ; lastInput = performance.now(); } },
     // top-bar jump: a quick fade to black, cut straight to the screen, fade back in (no fly-through)
     jumpTo(id) {
