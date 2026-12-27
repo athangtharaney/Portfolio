@@ -21,9 +21,9 @@ export const PROJECTS = [
 const LOOK = {
   Floor: { density: 0.0, lines: 0.0 },
   EndWall: { density: 1.2, lines: 0.5 },
-  Columns: { density: 30, lines: 0.5 },
-  WallFrames: { density: 10, lines: 0.42 },
-  Ceiling: { density: 3, lines: 0.42 },
+  Columns: { density: 30, lines: 0.46 },
+  WallFrames: { density: 10, lines: 0.3 },
+  Ceiling: { density: 2, lines: 0.16 },
   Benches: { density: 50, lines: 0.75 },
   Pendants: { density: 60, lines: 0.35 },
   Figures: { density: 1300, lines: 0.0, drip: true },
@@ -32,7 +32,44 @@ const LOOK = {
 const EYE = 1.7;
 const VIEW_DIST = 7.2; // how far in front of a screen the walker stops
 
+// Colour wash: the project you're standing at tints the lines and points around its screen (two slots, so
+// one project can fade out while the next fades in). Everything far down the hall is also dimmed, so the
+// screens stay the brightest thing in view.
+const washUniforms = {
+  uWashPos: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // xyz = screen centre, w = strength
+  uWashCol: { value: [new THREE.Color(), new THREE.Color()] },
+};
+const washGLSL = /* glsl */ `
+  uniform vec4 uWashPos[2];
+  uniform vec3 uWashCol[2];
+  // rgb = tinted colour, a = brightness
+  vec4 wash(vec3 p, vec3 base, float depth){
+    vec3 c = base; float b = mix(1.0, 0.42, smoothstep(9.0, 30.0, depth));
+    for (int i = 0; i < 2; i++) {
+      vec3 d = (p - uWashPos[i].xyz) * vec3(0.8, 0.7, 1.0);
+      float k = exp(-dot(d, d) / 42.0) * uWashPos[i].w;
+      c = mix(c, uWashCol[i], min(k * 1.15, 0.92));
+      b += k * 0.45;
+    }
+    return vec4(c, b);
+  }
+`;
+
+// hall lines are baked in world space, so `position` is the world position
+function washLines(mat) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, washUniforms);
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vWorld;\nvarying float vDepth;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vWorld = position; vDepth = -mvPosition.z;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `varying vec3 vWorld;\nvarying float vDepth;\n${washGLSL}\nvoid main() {`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  vec4 ws = wash(vWorld, diffuseColor.rgb, vDepth); diffuseColor.rgb = ws.rgb; diffuseColor.a *= ws.a;');
+  };
+  return mat;
+}
+
 const pointsVert = /* glsl */ `
+  ${washGLSL}
+  varying vec3 vCol;
   uniform float uTime, uScale;
   attribute float aSeed, aDrip;
   varying float vAlpha;
@@ -50,18 +87,21 @@ const pointsVert = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = (1.2 + 1.6 * fract(aSeed * 17.0)) * uScale / -mv.z;
-    vAlpha = a;
+    vec4 ws = wash(p, vec3(1.0), -mv.z);
+    vCol = ws.rgb;
+    vAlpha = a * ws.a;
     vFog = -mv.z;
   }
 `;
 const pointsFrag = /* glsl */ `
   uniform float uFog;
+  varying vec3 vCol;
   varying float vAlpha;
   varying float vFog;
   void main(){
     float d = length(gl_PointCoord - 0.5);
     float fog = exp(-uFog * uFog * vFog * vFog);
-    gl_FragColor = vec4(vec3(1.0), smoothstep(0.5, 0.0, d) * vAlpha * fog);
+    gl_FragColor = vec4(vCol, smoothstep(0.5, 0.0, d) * vAlpha * fog);
   }
 `;
 
@@ -180,6 +220,26 @@ function screenGlow(color) {
   return { rim, halo, base };
 }
 
+// Pool of the project's colour on the floor in front of its screen
+let poolTex;
+function floorPool(color) {
+  if (!poolTex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    const g = cv.getContext('2d');
+    const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.5)');
+    r.addColorStop(0.7, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+    poolTex = new THREE.CanvasTexture(cv);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 13), new THREE.MeshBasicMaterial({
+    map: poolTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: true,
+  }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
 // The Blender hall has five screen slots. Each extra project gets a copy of the furthest screen + frame,
 // one bay (13 m) further down the hall on the opposite wall, so the sides keep alternating.
 function addSlots(root, wanted) {
@@ -220,7 +280,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   root.updateMatrixWorld(true);
   const pointsMat = new THREE.ShaderMaterial({
     vertexShader: pointsVert, fragmentShader: pointsFrag,
-    uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uFog: { value: FOG } },
+    uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uFog: { value: FOG }, ...washUniforms },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
 
@@ -239,6 +299,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
       const edges = new THREE.EdgesGeometry(o.geometry, 25);
       edges.applyMatrix4(o.matrixWorld);
       const mat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: look.lines, fog: true, depthWrite: false });
+      if (!o.name.startsWith('Frame_')) washLines(mat);
       const ls = new THREE.LineSegments(edges, mat);
       ls.name = o.name;
       scene.add(ls);
@@ -310,6 +371,10 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     s.glow = screenGlow(info.color);
     s.glow.level = 1.8;
     s.mesh.add(s.glow.rim, s.glow.halo);
+    s.wash = 0;
+    s.pool = floorPool(info.color);
+    s.pool.position.set(s.center.x * 0.75, 0.006, s.center.z + 1.5);
+    scene.add(s.pool);
     stops.push(s.stopZ);
   }
   const START_Z = floorBox.max.z - 3, END_Z = stops[stops.length - 1] - 6;
@@ -430,6 +495,17 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
       s.glow.halo.material.opacity = s.glow.level * 0.12;
       if (s.frame) s.frame.material.opacity = THREE.MathUtils.lerp(s.frame.material.opacity, on ? 1 : 0.55, 1 - Math.exp(-dt * 6));
     }
+    // the hall takes on the colour of the project you're at
+    for (const s of screens) {
+      s.wash = THREE.MathUtils.lerp(s.wash, s === near ? w : 0, 1 - Math.exp(-dt * 2.5));
+      s.pool.material.opacity = s.wash * 0.2;
+      s.pool.visible = s.wash > 0.005;
+    }
+    const [w0, w1] = [...screens].sort((a, b) => b.wash - a.wash);
+    [w0, w1].forEach((s, i) => {
+      washUniforms.uWashPos.value[i].set(s.center.x, s.center.y, s.center.z, s.wash);
+      washUniforms.uWashCol.value[i].copy(s.glow.base);
+    });
     const atStop = w > 0.6 ? near : null;
     if (atStop !== stopShown) { stopShown = atStop; onStop?.(atStop ? { id: atStop.id, title: atStop.title } : null); }
 

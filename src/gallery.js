@@ -23,6 +23,7 @@ export function createGallery(root, manifest, { onClose } = {}) {
 
   function open(id, name, index) {
     items = manifest[id] ?? [];
+    root.style.setProperty('--c', PROJECTS[index].color); // the project's own colour, for the small details
     title.textContent = name;
     meta.textContent = `${String(index + 1).padStart(2, '0')} / ${String(PROJECTS.length).padStart(2, '0')} — ${items.length} ${items.length === 1 ? 'work' : 'works'}`;
     blurb.textContent = BLURB[id] ?? '';

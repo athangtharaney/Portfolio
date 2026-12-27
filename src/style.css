@@ -96,14 +96,17 @@ body.in-hall #hud { opacity: 1; }
   transition: opacity .45s ease, transform .45s ease; }
 #gallery.open { opacity: 1; pointer-events: auto; transform: none; }
 .g-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 32px; }
-.g-meta { margin: 0 0 6px; color: var(--dim); letter-spacing: .14em; }
+/* --c is the open project's colour (set in gallery.js); text gets a lighter mix so dark blues stay readable */
+#gallery { --c: #fff; --c-text: color-mix(in srgb, var(--c) 68%, #fff); }
+.g-meta { margin: 0 0 6px; color: var(--c-text); letter-spacing: .14em; }
 .g-title { margin: 0; font: 400 clamp(48px, 9vw, 128px)/0.9 Anton, Impact, sans-serif; letter-spacing: .01em; }
+.g-title::after { content: ''; display: block; width: 100%; height: 3px; margin-top: 14px; background: var(--c); }
 .g-blurb { max-width: max(520px, calc(var(--fs) * 40)); margin: 14px 0 0; font-weight: 400; color: #bdbdc2; }
 /* floats beside the title and sticks to the top corner while the designs scroll under it */
 .g-close { float: right; position: sticky; top: 0; z-index: 2; margin-left: 24px; background: rgba(8,8,9,.88);
   color: var(--fg); font-size: calc(var(--fs) * 1.17); letter-spacing: .14em; white-space: nowrap; padding: 10px 16px;
-  border: 1px solid rgba(255,255,255,.28); transition: border-color .2s, background .2s; }
-.g-close:hover { border-color: var(--fg); background: #1c1c1f; }
+  border: 1px solid var(--c-text); transition: border-color .2s, background .2s; }
+.g-close:hover { border-color: var(--c-text); background: #1c1c1f; }
 .g-top { display: block; margin: 56px auto 8px; padding: 12px 20px; color: var(--dim); letter-spacing: .14em;
   border: 1px solid rgba(255,255,255,.18); transition: color .2s, border-color .2s; }
 .g-top:hover { color: var(--fg); border-color: var(--fg); }
@@ -114,7 +117,7 @@ body.in-hall #hud { opacity: 1; }
 .g-fill { flex: 1000 1 0; height: 0; } /* soaks up the last row so its tiles stay at row height */
 .g-grid.g-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 72px; align-items: start; }
 .g-cat h3 { margin: 0 0 16px; font: 400 clamp(28px, 3.4vw, 48px)/1 Anton, Impact, sans-serif; letter-spacing: .02em; }
-.g-cat h3 span { font: 700 12px/1 var(--mono); color: var(--dim); letter-spacing: .14em; vertical-align: top; margin-left: 6px; }
+.g-cat h3 span { font: 700 var(--fs)/1 var(--mono); color: var(--c-text); letter-spacing: .14em; vertical-align: top; margin-left: 6px; }
 .g-cols { display: flex; flex-wrap: wrap; gap: 14px; }
 .g-loose { grid-column: 1 / -1; columns: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 26px; }
 .g-loose .g-item { width: min(100%, 520px); margin: 0; }
