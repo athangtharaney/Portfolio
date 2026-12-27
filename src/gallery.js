@@ -57,6 +57,7 @@ export function createGallery(root, manifest, { onClose } = {}) {
         : items.map((it) => tile(it)).join('') + FILL;
     toTop.hidden = !items.length;
     root.scrollTop = 0;
+    root.classList.remove('scrolled');
     root.classList.add('open');
     requestAnimationFrame(sizeLastRows);
     root.setAttribute('aria-hidden', 'false');
@@ -82,6 +83,7 @@ export function createGallery(root, manifest, { onClose } = {}) {
   });
   zoom.addEventListener('click', () => showZoom(-1));
   root.querySelector('.g-close').addEventListener('click', close);
+  root.addEventListener('scroll', () => root.classList.toggle('scrolled', root.scrollTop > 40), { passive: true });
   const toTop = root.querySelector('.g-top');
   toTop.addEventListener('click', () => root.scrollTo({ top: 0, behavior: 'smooth' }));
 

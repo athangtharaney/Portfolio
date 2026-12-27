@@ -105,8 +105,13 @@ body.in-hall #hud { opacity: 1; }
 /* floats beside the title and sticks to the top corner while the designs scroll under it */
 .g-close { float: right; position: sticky; top: 0; z-index: 2; margin-left: 24px; background: rgba(8,8,9,.88);
   color: var(--fg); font-size: calc(var(--fs) * 1.17); letter-spacing: .14em; white-space: nowrap; padding: 10px 16px;
-  border: 1px solid var(--c-text); transition: border-color .2s, background .2s; }
+  border: 1px solid var(--c-text); transition: border-color .25s, background .25s, color .25s; }
 .g-close:hover { border-color: var(--c-text); background: #1c1c1f; }
+/* once the designs scroll under it, the button turns to glass so it doesn't hide them; pointing at it brings it back */
+#gallery.scrolled .g-close { background: rgba(8,8,9,.38); border-color: color-mix(in srgb, var(--c-text) 45%, transparent);
+  color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7); }
+#gallery.scrolled .g-close:focus-visible { background: #1c1c1f; border-color: var(--c-text); }
+@media (hover: hover) { #gallery.scrolled .g-close:hover { background: #1c1c1f; border-color: var(--c-text); color: var(--fg); } }
 .g-top { display: block; margin: 56px auto 8px; padding: 12px 20px; color: var(--dim); letter-spacing: .14em;
   border: 1px solid rgba(255,255,255,.18); transition: color .2s, border-color .2s; }
 .g-top:hover { color: var(--fg); border-color: var(--fg); }
