@@ -38,10 +38,15 @@ const VIEW_DIST = 7.2; // how far in front of a screen the walker stops
 const washUniforms = {
   uWashPos: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // xyz = screen centre, w = strength
   uWashCol: { value: [new THREE.Color(), new THREE.Color()] },
+  // rings of light sent out by a click on the floor: xy = centre (world x, z), z = radius, w = strength
+  uRip: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+  uRipCol: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
 };
 const washGLSL = /* glsl */ `
   uniform vec4 uWashPos[2];
   uniform vec3 uWashCol[2];
+  uniform vec4 uRip[3];
+  uniform vec3 uRipCol[3];
   // rgb = tinted colour, a = brightness
   vec4 wash(vec3 p, vec3 base, float depth){
     vec3 c = base; float b = mix(1.0, 0.42, smoothstep(9.0, 30.0, depth));
@@ -50,6 +55,12 @@ const washGLSL = /* glsl */ `
       float k = exp(-dot(d, d) / 42.0) * uWashPos[i].w;
       c = mix(c, uWashCol[i], min(k * 1.15, 0.92));
       b += k * 0.45;
+    }
+    for (int i = 0; i < 3; i++) { // walls, columns and people catch the light as a ring passes them
+      float e = (distance(p.xz, uRip[i].xy) - uRip[i].z) / 0.55;
+      float k = exp(-e * e) * uRip[i].w;
+      c = mix(c, uRipCol[i], min(k, 0.9));
+      b += k * 0.9;
     }
     return vec4(c, b);
   }
@@ -220,6 +231,35 @@ function screenGlow(color) {
   return { rim, halo, base };
 }
 
+// Rings of light on the floor, sent out by a click or tap. The ring also lights the floor grid it crosses.
+const RING_REACH = 17, RING_SPEED = 6.5;
+function floorRings(w, l) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.ShaderMaterial({
+    uniforms: { uRip: washUniforms.uRip, uRipCol: washUniforms.uRipCol, uFog: { value: 0.034 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vP; varying float vDepth;
+      void main(){ vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xz; vec4 mv = viewMatrix * p; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec4 uRip[3]; uniform vec3 uRipCol[3]; uniform float uFog;
+      varying vec2 vP; varying float vDepth;
+      void main(){
+        vec2 g = abs(fract(vP / 1.5 - 0.5) - 0.5) * 1.5 / max(fwidth(vP), vec2(0.004));
+        float grid = max(1.0 - min(g.x, g.y), 0.0);
+        vec3 c = vec3(0.0);
+        for (int i = 0; i < 3; i++) {
+          float e = distance(vP, uRip[i].xy) - uRip[i].z;
+          float ring = exp(-e * e * 90.0) + (e < 0.0 ? exp(e * 1.6) * (0.10 + 0.7 * grid) : 0.0);
+          c += uRipCol[i] * ring * uRip[i].w * 1.4;
+        }
+        gl_FragColor = vec4(c * exp(-uFog * uFog * vDepth * vDepth), 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  m.rotation.x = -Math.PI / 2;
+  m.visible = false;
+  return m;
+}
+
 // Pool of the project's colour on the floor in front of its screen. The falloff is computed in the shader:
 // as a canvas texture it could come back with stray dark pixels (some browsers add noise to canvases), which
 // showed up as black specks all over the lit floor.
@@ -332,6 +372,9 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   });
   mirror.rotation.x = -Math.PI / 2; mirror.position.set(0, 0, fz);
   scene.add(mirror);
+  const rings = floorRings(fw, fl);
+  rings.position.set(0, 0.008, fz);
+  scene.add(rings);
   const tint = new THREE.Mesh(new THREE.PlaneGeometry(fw, fl), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.88 }));
   tint.rotation.x = -Math.PI / 2; tint.position.set(0, 0.002, fz);
   scene.add(tint);
@@ -443,6 +486,27 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     return hit && hit.distance < 30 ? screens.find((s) => s.mesh === hit.object) : null;
   }
 
+  // --- rings of light on the floor ---
+  const ringList = washUniforms.uRip.value;
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), spot = new THREE.Vector3();
+  let nextRing = 0;
+  function ringAt(x, y) {
+    ray.setFromCamera(ndc(x, y), camera);
+    if (!ray.ray.intersectPlane(floorPlane, spot) || spot.distanceTo(camera.position) > 40 || Math.abs(spot.x) > fw / 2) return;
+    const s = screens.reduce((p, q) => (q.center.distanceToSquared(spot) < p.center.distanceToSquared(spot) ? q : p));
+    ringList[nextRing].set(spot.x, spot.z, 0.01, 1);
+    washUniforms.uRipCol.value[nextRing].copy(s.glow.base);
+    nextRing = (nextRing + 1) % ringList.length;
+  }
+  function animateRings(dt) {
+    for (const r of ringList) {
+      if (r.w <= 0) continue;
+      r.z += dt * RING_SPEED;
+      r.w = Math.max(0, 1 - r.z / RING_REACH) ** 1.4;
+    }
+    rings.visible = ringList.some((r) => r.w > 0);
+  }
+
   function nearest() {
     let best = null, bd = Infinity;
     for (const s of screens) { const d = Math.abs(z - s.stopZ); if (d < bd) { bd = d; best = s; } }
@@ -497,6 +561,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
       s.glow.halo.material.opacity = s.glow.level * 0.12;
       if (s.frame) s.frame.material.opacity = THREE.MathUtils.lerp(s.frame.material.opacity, on ? 1 : 0.55, 1 - Math.exp(-dt * 6));
     }
+    animateRings(dt);
     // the hall takes on the colour of the project you're at
     for (const s of screens) {
       s.wash = THREE.MathUtils.lerp(s.wash, s === near ? w : 0, 1 - Math.exp(-dt * 2.5));
@@ -533,6 +598,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     resume() { if (!active) { active = true; clock.getDelta(); frame(); } },
     hovered: () => hovered && { id: hovered.id, title: hovered.title },
     screenAt(x, y) { const s = pick(ndc(x, y)); return s && { id: s.id, title: s.title }; },
+    ripple: ringAt,
     goTo(id) { const s = screens.find((x) => x.id === id); if (s) { target = s.stopZ; lastInput = performance.now(); } },
     // top-bar jump: a quick fade to black, cut straight to the screen, fade back in (no fly-through)
     jumpTo(id) {

@@ -106,12 +106,13 @@ const endSwipe = () => {
 addEventListener('pointerup', endSwipe);
 addEventListener('pointercancel', endSwipe);
 
-// click in the hall: a hovered screen opens directly; otherwise the screen you're standing at
+// click in the hall: a screen opens its project; the floor sends out a ring of light
 $('#hall').addEventListener('click', async (e) => {
   const hall = await hallReady;
   if (gallery.isOpen()) return;
-  const h = hall.hovered() ?? hall.screenAt(e.clientX, e.clientY); // touch has no hover: hit-test the tap
+  const h = hall.screenAt(e.clientX, e.clientY); // what's under this click, not what was hovered a frame ago
   if (h) openProject(h.id);
+  else hall.ripple(e.clientX, e.clientY);
 });
 prompt.addEventListener('click', async () => { const c = (await hallReady).current(); if (c) openProject(c.id); });
 addEventListener('keydown', async (e) => {
