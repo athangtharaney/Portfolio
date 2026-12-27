@@ -26,7 +26,7 @@ const LOOK = {
   Ceiling: { density: 2, lines: 0.16 },
   Benches: { density: 50, lines: 0.75 },
   Pendants: { density: 60, lines: 0.35 },
-  Figures: { density: 1300, lines: 0.0, drip: true },
+  Figures: { density: 5000, lines: 0.0, drip: true },
   Frame: { density: 40, lines: 0.8 },
 };
 const EYE = 1.7;
@@ -78,9 +78,9 @@ const pointsVert = /* glsl */ `
     vec3 p = position;
     float a = 0.35 + 0.65 * fract(aSeed * 13.7);
     // dripping particles: a share of each figure's points slides down and fades
-    if (aDrip > 0.5 && fract(aSeed * 7.3) > 0.55) {
+    if (aDrip > 0.5 && fract(aSeed * 7.3) > 0.88) {
       float k = fract(uTime * (0.05 + 0.08 * fract(aSeed * 3.1)) + aSeed);
-      p.y -= k * 1.6;
+      p.y -= k * 0.9;
       a *= 1.0 - k;
     }
     a *= 0.75 + 0.25 * sin(uTime * (1.0 + 3.0 * fract(aSeed * 5.0)) + aSeed * 40.0); // twinkle
@@ -89,7 +89,7 @@ const pointsVert = /* glsl */ `
     gl_PointSize = (1.2 + 1.6 * fract(aSeed * 17.0)) * uScale / -mv.z;
     vec4 ws = wash(p, vec3(1.0), -mv.z);
     vCol = ws.rgb;
-    vAlpha = a * ws.a;
+    vAlpha = a * ws.a * (aDrip > 0.5 ? 0.62 : 1.0);
     vFog = -mv.z;
   }
 `;
@@ -122,6 +122,20 @@ function samplePoints(mesh, count, drip) {
     dripA[i] = drip ? 1 : 0;
   }
   return { pos, seed, dripA };
+}
+
+// Keep one point per `cell` metres: clothes, hair and inner layers overlap on the human models, and without
+// this those spots pile up into glowing blobs instead of a readable figure.
+function evenOut(s, cell) {
+  const seen = new Set(), keep = [];
+  for (let i = 0; i < s.seed.length; i++) {
+    const k = [0, 1, 2].map((a) => Math.floor(s.pos[i * 3 + a] / cell)).join();
+    if (!seen.has(k)) { seen.add(k); keep.push(i); }
+  }
+  return {
+    pos: Float32Array.from(keep.flatMap((i) => [s.pos[i * 3], s.pos[i * 3 + 1], s.pos[i * 3 + 2]])),
+    seed: Float32Array.from(keep, (i) => s.seed[i]), dripA: Float32Array.from(keep, (i) => s.dripA[i]),
+  };
 }
 
 function surfaceArea(geo) {
@@ -242,6 +256,35 @@ function floorPool(color) {
   return m;
 }
 
+// Visitors: posed humans (figures.glb, tools/build_figures.py). Each was baked facing `faces`, the screen
+// nearest its old spot; here they are re-placed around every project's screen and turned to look at it.
+// a = across the hall toward the screen's side, d = metres in front of it. Spots are clear of the line from
+// the walker's stop to the screen's label, so nobody stands on a project name.
+const BAKED_AT = [[-1.6, -10], [1.2, -12.5], [2, -23], [-2.2, -26], [-0.8, -35], [1.6, -39], [-2, -49], [0.6, -52], [2.2, -62], [-1.2, -65], [0.4, -76]];
+const BAKED_SCREENS = [[-3, -14], [3, -27], [-3, -40], [3, -53], [-3, -66]];
+const CROWD = [ // per screen, in walking order: [figure, a, d]
+  [[0, 0.85, 1.1], [6, 0.3, 1.6], [7, 4.9, 2.0]],
+  [[5, 0.6, 1.8], [2, 4.9, 1.6]],
+  [[1, 0.8, 1.2], [8, 0.2, 1.7], [6, 4.8, 1.9]],
+  [[2, 0.5, 1.4], [4, 4.9, 2.1]],
+  [[8, 0.25, 1.6], [0, 0.85, 1.1], [1, 4.8, 1.6]],
+  [[6, 0.6, 1.3], [5, 4.9, 1.9]],
+];
+function placeVisitors(root, figures) {
+  const src = figures.children.filter((o) => o.name.startsWith('Figures')).sort((a, b) => a.name.localeCompare(b.name));
+  const slots = root.children.filter((o) => o.name.startsWith('Screen_')).sort((a, b) => b.position.z - a.position.z);
+  slots.forEach((slot, i) => CROWD[i % CROWD.length].forEach(([f, a, d], n) => {
+    const [bx, bz] = BAKED_AT[f];
+    const [sx, sz] = BAKED_SCREENS.reduce((p, q) => (Math.hypot(q[0] - bx, q[1] - bz) < Math.hypot(p[0] - bx, p[1] - bz) ? q : p));
+    const side = Math.sign(slot.position.x), x = side * a, z = slot.position.z + d;
+    const m = src[f].clone();
+    m.name = `Figures_v${i}${n}`;
+    m.position.set(x, 0, z);
+    m.rotation.set(0, Math.atan2(slot.position.x - x, slot.position.z - z) - Math.atan2(sx - bx, sz - bz) + (f === 10 ? Math.PI : 0), 0);
+    root.add(m);
+  }));
+}
+
 // The Blender hall has five screen slots. Each extra project gets a copy of the furthest screen + frame,
 // one bay (13 m) further down the hall on the opposite wall, so the sides keep alternating.
 function addSlots(root, wanted) {
@@ -262,8 +305,9 @@ function addSlots(root, wanted) {
 
 export async function createHall(canvas, { onHover, onStop } = {}) {
   const loader = new GLTFLoader();
-  const [gltf, manifest] = await Promise.all([
+  const [gltf, figures, manifest] = await Promise.all([
     loader.loadAsync('models/hall.glb'),
+    loader.loadAsync('models/figures.glb'),
     fetch('media/manifest.json', { cache: 'no-cache' }).then((r) => r.json()),
     document.fonts.load('400 120px Anton').catch(() => {}), // title cards are drawn once, so the font must be in first
   ]);
@@ -278,7 +322,9 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.05, 200);
 
   const root = gltf.scene;
+  root.getObjectByName('Figures')?.removeFromParent(); // the block figures
   addSlots(root, PROJECTS.length);
+  placeVisitors(root, figures.scene);
   root.updateMatrixWorld(true);
   const pointsMat = new THREE.ShaderMaterial({
     vertexShader: pointsVert, fragmentShader: pointsFrag,
@@ -309,7 +355,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     }
     if (look.density > 0) {
       const n = Math.min(400000, Math.round(surfaceArea(o.geometry) * look.density));
-      const s = samplePoints(o, n, !!look.drip);
+      const s = look.drip ? evenOut(samplePoints(o, n, true), 0.026) : samplePoints(o, n, false);
       allPos.push(s.pos); allSeed.push(s.seed); allDrip.push(s.dripA);
     }
   });
