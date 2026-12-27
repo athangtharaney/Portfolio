@@ -231,47 +231,6 @@ function screenGlow(color) {
   return { rim, halo, base };
 }
 
-// Screen picture: the logo at rest; while awake it flips through the project's designs in slices. A design is
-// always shown whole, over a dark blur of itself that fills the rest of the wide screen.
-const BLANK = new THREE.DataTexture(new Uint8Array([5, 5, 5, 255]), 1, 1);
-BLANK.needsUpdate = true;
-const SCREEN_ASPECT = 1.6;
-function screenMaterial() {
-  const u = {
-    uFrom: { value: BLANK }, uTo: { value: BLANK }, uAspect: { value: new THREE.Vector2(SCREEN_ASPECT, SCREEN_ASPECT) },
-    uFlip: { value: 1 }, uDim: { value: 1 }, uSeed: { value: 0 },
-  };
-  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: true, map: BLANK });
-  mat.color.setScalar(0.85);
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', /* glsl */ `
-      uniform sampler2D uFrom, uTo;
-      uniform vec2 uAspect;
-      uniform float uFlip, uDim, uSeed;
-      float hash(float n){ return fract(sin(n * 91.7 + uSeed * 13.1) * 4375.85); }
-      vec3 art(sampler2D tex, float aspect, vec2 uv){
-        float k = aspect / ${SCREEN_ASPECT.toFixed(1)};
-        vec2 c = uv - 0.5;
-        vec2 q = c * vec2(max(1.0 / k, 1.0), max(k, 1.0));    // whole design
-        vec2 b = c * vec2(min(1.0 / k, 1.0), min(k, 1.0));    // its blur, filling the screen
-        vec2 e = smoothstep(0.5 + fwidth(q), vec2(0.5), abs(q));
-        vec3 blur = (textureLod(tex, b + 0.5 + vec2(0.03, 0.02), 6.0).rgb + textureLod(tex, b + 0.5 - vec2(0.03, 0.02), 6.0).rgb) * 0.09;
-        return mix(blur, texture2D(tex, q + 0.5).rgb, e.x * e.y);
-      }
-      void main() {`).replace('#include <map_fragment>', /* glsl */ `
-      {
-        float slice = floor(vMapUv.y * 16.0);
-        float busy = uFlip * (1.0 - uFlip) * 4.0;
-        vec2 uv = vMapUv + vec2((hash(slice) - 0.5) * 0.16 * busy, 0.0);
-        vec3 pic = uFlip >= 1.0 ? art(uTo, uAspect.y, uv)
-          : mix(art(uFrom, uAspect.x, uv), art(uTo, uAspect.y, uv), step(hash(slice + 31.0), uFlip));
-        diffuseColor.rgb *= pic * uDim;
-      }`);
-  };
-  return { mat, u };
-}
-
 // Rings of light on the floor, sent out by a click or tap. The ring also lights the floor grid it crosses.
 const RING_REACH = 17, RING_SPEED = 6.5;
 function floorRings(w, l) {
@@ -435,20 +394,16 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   for (const s of screens) {
     const info = PROJECTS.find((p) => p.id === s.id);
     const imgs = manifest[s.id] ?? [];
-    const { mat, u } = screenMaterial();
-    const setLogo = (tex) => { s.pics[0].tex = tex; if (s.shown === 0) u.uTo.value = tex; };
-    s.u = u;
-    s.pics = [{ tex: BLANK, aspect: SCREEN_ASPECT }]; // [0] is the logo; designs join when you get near
-    s.shown = 0; s.flippedAt = 0; s.wokeAt = -9;
-    s.designs = [...new Set([0, 1, 2].map((k) => Math.floor(k * imgs.length / 3)))].map((k) => imgs[k]).filter(Boolean);
-    if (info.logo) texLoader.load(info.logo, (t) => setLogo(logoTexture(t.image, info)));
-    else setLogo(titleTexture(info.title));
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: true });
+    if (info.logo) {
+      texLoader.load(info.logo, (t) => { mat.map = logoTexture(t.image, info); mat.needsUpdate = true; });
+    } else {
+      mat.map = titleTexture(info.title);
+    }
+    mat.color.setScalar(0.85);
     s.mesh.material = mat;
     scene.add(s.mesh); // re-parent into our scene (keeps world transform below)
     s.mesh.matrixAutoUpdate = false;
-    s.rest = s.mesh.matrixWorld.clone();
-    s.tilt = new THREE.Vector2();
-    s.aim = new THREE.Vector3(); // where on the screen the cursor points
     s.title = info.title;
     s.count = imgs.length;
     s.center = new THREE.Box3().setFromObject(s.mesh).getCenter(new THREE.Vector3());
@@ -528,53 +483,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
   function pick(at = mouse) {
     ray.setFromCamera(at, camera);
     const hit = ray.intersectObjects(screens.map((s) => s.mesh), false)[0];
-    if (!hit || hit.distance >= 30) return null;
-    const s = screens.find((x) => x.mesh === hit.object);
-    s.mesh.worldToLocal(s.aim.copy(hit.point));
-    return s;
-  }
-
-  // --- screens wake up when pointed at (on touch: when you stop at one) ---
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function loadDesigns(s) {
-    if (s.loading) return;
-    s.loading = true;
-    s.designs.forEach((d) => texLoader.load(d.src, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.flipY = false; // glTF UV convention
-      tex.anisotropy = 4;
-      renderer.initTexture(tex); // upload now, not in the middle of a flip
-      s.pics.push({ tex, aspect: d.w / d.h });
-    }));
-  }
-  function flipTo(s, i, t) {
-    s.u.uFrom.value = s.pics[s.shown].tex; s.u.uTo.value = s.pics[i].tex;
-    s.u.uAspect.value.set(s.pics[s.shown].aspect, s.pics[i].aspect);
-    s.u.uSeed.value = Math.random();
-    s.shown = i; s.flippedAt = t;
-  }
-  const FLIP = 0.4, HOLD = 1.7; // seconds
-  const turn = new THREE.Matrix4(), turnE = new THREE.Euler();
-  function animateScreen(s, awake, t, dt) {
-    const since = t - s.flippedAt;
-    s.u.uFlip.value = calm ? 1 : Math.min(1, since / FLIP);
-    if (since > FLIP) {
-      if (awake && s.pics.length > 1) {
-        if (s.shown === 0) { s.wokeAt = t; flipTo(s, 1, t); }
-        else if (since > HOLD && s.pics.length > 2) flipTo(s, (s.shown % (s.pics.length - 1)) + 1, t);
-      } else if (!awake && s.shown !== 0) flipTo(s, 0, t);
-    }
-    // two quick dips, like a tube starting
-    const k = t - s.wokeAt;
-    s.u.uDim.value = calm || k > 0.5 ? 1 : k < 0.07 ? 0.25 : k < 0.2 ? 0.9 : k < 0.27 ? 0.45 : 1;
-    // the corner you point at leans toward you; on touch the screen sways slowly instead
-    const ax = !awake || calm ? 0 : coarse ? Math.sin(t * 0.9) * 0.5 : s.aim.x / SW;
-    const ay = !awake || calm || coarse ? 0 : s.aim.y / SH;
-    const ease = 1 - Math.exp(-dt * 5);
-    s.tilt.x += (ay * 0.09 - s.tilt.x) * ease;
-    s.tilt.y += (-ax * 0.13 - s.tilt.y) * ease;
-    s.mesh.matrix.multiplyMatrices(s.rest, turn.makeRotationFromEuler(turnE.set(s.tilt.x, s.tilt.y, 0)));
-    s.mesh.matrixWorldNeedsUpdate = true;
+    return hit && hit.distance < 30 ? screens.find((s) => s.mesh === hit.object) : null;
   }
 
   // --- rings of light on the floor ---
@@ -652,9 +561,6 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
       s.glow.halo.material.opacity = s.glow.level * 0.12;
       if (s.frame) s.frame.material.opacity = THREE.MathUtils.lerp(s.frame.material.opacity, on ? 1 : 0.55, 1 - Math.exp(-dt * 6));
     }
-    if (w > 0.15) loadDesigns(near);
-    if (hovered) loadDesigns(hovered);
-    for (const s of screens) animateScreen(s, s === hovered || (coarse && s === near && w > 0.9), t, dt);
     animateRings(dt);
     // the hall takes on the colour of the project you're at
     for (const s of screens) {
