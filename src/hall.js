@@ -220,21 +220,23 @@ function screenGlow(color) {
   return { rim, halo, base };
 }
 
-// Pool of the project's colour on the floor in front of its screen
-let poolTex;
+// Pool of the project's colour on the floor in front of its screen. The falloff is computed in the shader:
+// as a canvas texture it could come back with stray dark pixels (some browsers add noise to canvases), which
+// showed up as black specks all over the lit floor.
 function floorPool(color) {
-  if (!poolTex) {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 256;
-    const g = cv.getContext('2d');
-    const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.5)');
-    r.addColorStop(0.7, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = r; g.fillRect(0, 0, 256, 256);
-    poolTex = new THREE.CanvasTexture(cv);
-  }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 13), new THREE.MeshBasicMaterial({
-    map: poolTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: true,
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(11, 13), new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0 }, uFog: { value: 0.034 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying float vDepth;
+      void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uOpacity, uFog;
+      varying vec2 vUv; varying float vDepth;
+      void main(){
+        float a = pow(max(0.0, 1.0 - length(vUv - 0.5) * 2.0), 1.8);
+        gl_FragColor = vec4(uColor * exp(-uFog * uFog * vDepth * vDepth), a * uOpacity);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   m.rotation.x = -Math.PI / 2;
   return m;
@@ -498,7 +500,7 @@ export async function createHall(canvas, { onHover, onStop } = {}) {
     // the hall takes on the colour of the project you're at
     for (const s of screens) {
       s.wash = THREE.MathUtils.lerp(s.wash, s === near ? w : 0, 1 - Math.exp(-dt * 2.5));
-      s.pool.material.opacity = s.wash * 0.2;
+      s.pool.material.uniforms.uOpacity.value = s.wash * 0.2;
       s.pool.visible = s.wash > 0.005;
     }
     const [w0, w1] = [...screens].sort((a, b) => b.wash - a.wash);
